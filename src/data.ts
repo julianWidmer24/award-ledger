@@ -39,16 +39,18 @@ export const GOAL_AREAS: { key: GoalArea; name: string; hint: string }[] = [
   { key: 'exp', name: 'Expedition / Exploration', hint: 'A trip into an unfamiliar environment that you plan and carry out — the length grows with the award level.' },
 ];
 
-export const GOAL_STATUS: Record<'draft' | 'awaiting' | 'signed', [string, string]> = {
+export const GOAL_STATUS: Record<'draft' | 'awaiting' | 'signed' | 'returned', [string, string]> = {
   draft: ['Draft', 'tag-neutral'],
   awaiting: ['Awaiting advisor', 'tag-accent'],
   signed: ['Advisor signed', 'tag-accent-2'],
+  returned: ['Returned by advisor', 'tag-accent'],
 };
 
-export const ENTRY_STATUS: Record<'logged' | 'sent' | 'validated', [string, string]> = {
+export const ENTRY_STATUS: Record<'logged' | 'sent' | 'validated' | 'returned', [string, string]> = {
   logged: ['Logged', 'tag-neutral'],
   sent: ['Sent for validation', 'tag-accent'],
   validated: ['Validated', 'tag-accent-2'],
+  returned: ['Returned', 'tag-accent'],
 };
 
 export const SHARE: [ShareKey, string, string][] = [
@@ -68,7 +70,7 @@ export const LOG_RULES = [
   'Paid work and graduation requirements never count.',
   'Volunteering at a private business is not Voluntary Public Service.',
   'Every activity needs an adult validator who is not a relative, with name, title and contact.',
-  'Entries start as Logged; send them for validation in batches, then mark them Validated once your validator has signed.',
+  'Entries start as Logged. Send them for validation in batches: each validator gets an email and approves or returns each session themselves.',
 ];
 
 /** Trailing window used to estimate a participant's weekly pace. */

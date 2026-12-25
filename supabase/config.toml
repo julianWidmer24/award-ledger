@@ -1,0 +1,10 @@
+# Supabase CLI settings used when deploying Edge Functions from this repo.
+# The app itself is configured through .env.local and the Supabase dashboard.
+
+# A local name only; `supabase link` connects the CLI to the real project.
+project_id = "award-ledger"
+
+[functions.approvals]
+# The function verifies the signed-in user itself (auth.getUser), which works with both legacy
+# and new JWT signing keys, so the platform-level check is turned off.
+verify_jwt = false

@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import type { Activity, Checkin, Entry, EntryStatus, Expedition, ExpeditionInvite, ExpeditionMember, FriendProfile, FriendRequest, FriendSummary, Goal, GoalStatus, MyMembership, Post, Profile, Resource } from './types';
+import type { Activity, ApprovalRequest, Checkin, Entry, Expedition, ExpeditionInvite, ExpeditionMember, FriendProfile, FriendRequest, FriendSummary, Goal, MyMembership, Post, Profile, Resource, SendResult } from './types';
 import { feedImage, isVideo } from './lib/image';
 import type { GoalArea, ResourceCategory } from './data';
 import type { Snapshot } from './derive';
@@ -19,10 +19,16 @@ export interface Api {
   addActivity(a: Pick<Activity, 'area' | 'name'> & Partial<Activity>): Promise<Activity>;
   updateActivity(id: string, patch: Partial<Activity>): Promise<void>;
   addEntry(e: { activity_id: string; date: string; hours: number; description?: string }): Promise<string>;
-  setEntryStatus(ids: string[], status: EntryStatus): Promise<void>;
+  /** Edit a logged or returned entry (the database refuses edits to sent or validated ones). */
+  updateEntry(id: string, patch: { activity_id?: string; date?: string; hours?: number; description?: string | null }): Promise<void>;
   deleteEntry(id: string): Promise<void>;
   saveGoal(area: GoalArea, patch: { title: string; text: string }, note?: string): Promise<void>;
-  setGoalStatus(id: string, status: GoalStatus): Promise<void>;
+  /** Email validators (one email per validator). `emails` saves any validator emails typed in first, by activity id. */
+  sendEntries(entryIds: string[], emails?: Record<string, string>): Promise<SendResult>;
+  /** Email the advisor the goal's current version, saving their email first if given. */
+  sendGoal(goalId: string, advisorEmail?: string): Promise<SendResult>;
+  resendApproval(requestId: string): Promise<SendResult>;
+  cancelApproval(requestId: string): Promise<void>;
   saveExpedition(x: Partial<Expedition> & Pick<Expedition, 'name' | 'start_date' | 'end_date'>): Promise<void>;
   deleteExpedition(id: string): Promise<void>;
   sendFriendRequest(code: string): Promise<string>;
@@ -76,6 +82,17 @@ const must = <T,>(r: { data: T | null; error: { message: string } | null }): T =
   return r.data as T;
 };
 
+/** Call the `approvals` Edge Function and surface its error message, not a generic one. */
+async function invokeApprovals(body: Record<string, unknown>): Promise<SendResult> {
+  const { data, error } = await supabase.functions.invoke('approvals', { body });
+  if (error) {
+    const ctx = (error as { context?: Response }).context;
+    const detail = ctx && typeof ctx.json === 'function' ? await ctx.json().then(j => j?.error as string | undefined).catch(() => undefined) : undefined;
+    throw new Error(detail || (/Failed to send|fetch/i.test(error.message) ? 'Could not reach the email service. Is the approvals function deployed?' : error.message));
+  }
+  return data as SendResult;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -121,6 +138,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // Tolerate a deploy that lands before the resources migration: a missing table just means "none yet".
         supabase.from('resources').select('*').eq('user_id', uid).order('created_at', { ascending: false })
           .then(r => (r.error && /resources/.test(r.error.message) ? [] : must<Resource[]>(r))),
+        // Tolerate a deploy that lands before the approvals migration.
+        supabase.rpc('my_approvals').then(r => (r.error && /my_approvals/.test(r.error.message) ? [] : (must<ApprovalRequest[]>(r) ?? []))),
       ]);
     try {
       let result: Awaited<ReturnType<typeof fetchAll>>;
@@ -131,7 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await new Promise(r => setTimeout(r, 1500));
         result = await fetchAll();
       }
-      const [profile, activities, entries, goals, allExpeditions, memberships, friends, requests, checkins, resources] = result;
+      const [profile, activities, entries, goals, allExpeditions, memberships, friends, requests, checkins, resources, approvals] = result;
       // Expeditions I own or have accepted are mine; pending invitations are listed separately.
       const byId = new Map(memberships.map(m => [m.expedition_id, m]));
       const expeditions = allExpeditions.filter(x => x.user_id === uid || byId.get(x.id)?.status === 'accepted');
@@ -143,7 +162,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { expedition: x, invitedByName: row?.invited_by_name ?? (inviter ? 'A friend' : null) };
       }));
       if (userRef.current !== uid) return;
-      setSnapshot({ profile, activities, entries: entries.map(e => ({ ...e, hours: Number(e.hours) })), goals, expeditions, memberships, expeditionInvites: invites, resources });
+      setSnapshot({
+        profile, activities, entries: entries.map(e => ({ ...e, hours: Number(e.hours) })), goals, expeditions, memberships, expeditionInvites: invites, resources,
+        approvals: approvals.map(r => ({ ...r, items: r.items.map(i => ({ ...i, snapshot: { ...i.snapshot, hours: i.snapshot.hours === undefined ? undefined : Number(i.snapshot.hours) } })) })),
+      });
       // numeric columns can arrive as strings depending on the PostgREST version
       const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
       setSocial({ friends: friends.map(f => ({ ...f, hours_vps: num(f.hours_vps), hours_pd: num(f.hours_pd), hours_pf: num(f.hours_pf), week_hours: num(f.week_hours) })), requests, checkins });
@@ -167,7 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addActivity: a => after(supabase.from('activities').insert({ ...a, user_id: uid() }).select().single().then(r => must<Activity>(r))),
       updateActivity: (id, patch) => after(supabase.from('activities').update(patch).eq('id', id).then(r => { must(r); })),
       addEntry: e => after(supabase.from('entries').insert({ ...e, user_id: uid() }).select('id').single().then(r => must<{ id: string }>(r).id)),
-      setEntryStatus: (ids, status) => after(supabase.from('entries').update({ status }).in('id', ids).then(r => { must(r); })),
+      updateEntry: (id, patch) => after(supabase.from('entries').update(patch).eq('id', id).then(r => { must(r); })),
       deleteEntry: id => after(supabase.from('entries').delete().eq('id', id).then(r => { must(r); })),
       saveGoal: async (area, patch, note) => {
         const existing = snapshot?.goals.find(g => g.area === area);
@@ -175,15 +197,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!existing) {
           await after(supabase.from('goals').insert({ user_id: uid(), area, ...patch, version: 1, status: 'draft', dated: today, history: [{ v: 1, note: note || 'Initial goal', date: today, text: patch.text }] }).then(r => { must(r); }));
         } else {
-          const revising = existing.text.trim() !== patch.text.trim() && existing.status !== 'draft';
+          // Changing the title or text of a signed goal starts a new, unsigned version; the database insists.
+          const changed = existing.text.trim() !== patch.text.trim() || existing.title.trim() !== patch.title.trim();
+          const revising = changed && existing.status === 'signed';
           const version = revising ? existing.version + 1 : existing.version;
           const history = revising
             ? [{ v: version, note: note || 'Revised', date: today, text: patch.text }, ...existing.history]
             : existing.history.map((h, i) => (i === 0 ? { ...h, text: patch.text, note: note || h.note } : h));
-          await after(supabase.from('goals').update({ ...patch, version, status: revising ? 'draft' : existing.status, dated: revising ? today : existing.dated, history, updated_at: new Date().toISOString() }).eq('id', existing.id).then(r => { must(r); }));
+          // A returned goal (or one marked awaiting before email approvals) goes back to draft when edited.
+          const status = revising || (changed && existing.status !== 'signed') ? 'draft' : existing.status;
+          await after(supabase.from('goals').update({ ...patch, version, status, dated: revising ? today : existing.dated, history, updated_at: new Date().toISOString() }).eq('id', existing.id).then(r => { must(r); }));
         }
       },
-      setGoalStatus: (id, status) => after(supabase.from('goals').update({ status, updated_at: new Date().toISOString() }).eq('id', id).then(r => { must(r); })),
+      sendEntries: (entry_ids, emails) => after(invokeApprovals({ action: 'send-entries', entry_ids, emails })),
+      sendGoal: (goal_id, advisor_email) => after(invokeApprovals({ action: 'send-goal', goal_id, advisor_email })),
+      resendApproval: request_id => after(invokeApprovals({ action: 'resend', request_id })),
+      cancelApproval: id => after(supabase.rpc('cancel_approval', { p_request: id }).then(r => { must(r); })),
       saveExpedition: x => after((x.id
         ? supabase.from('expeditions').update(x).eq('id', x.id)
         : supabase.from('expeditions').insert({ ...x, user_id: uid() })).then(r => { must(r); })),

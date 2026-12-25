@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { AREAS, type AreaKey } from '../data';
 import type { Activity } from '../types';
 import { errorMessage } from '../lib/supabase';
+import { isEmail } from '../lib/email';
 
 // Lucide icons at the design system's heavier 2.75 stroke.
 const Icon = ({ size = 16, stroke = 'currentColor', children, style }: { size?: number; stroke?: string; children: ReactNode; style?: CSSProperties }) => (
@@ -107,12 +108,12 @@ export function useAsync() {
   return { busy, error, run, setError };
 }
 
-export interface ActivityDraft { area: AreaKey; name: string; validator_name: string; validator_title: string; validator_contact: string }
+export interface ActivityDraft { area: AreaKey; name: string; validator_name: string; validator_title: string; validator_email: string; validator_contact: string }
 
-export const emptyActivity = (area: AreaKey = 'vps'): ActivityDraft => ({ area, name: '', validator_name: '', validator_title: '', validator_contact: '' });
+export const emptyActivity = (area: AreaKey = 'vps'): ActivityDraft => ({ area, name: '', validator_name: '', validator_title: '', validator_email: '', validator_contact: '' });
 
 export const draftFrom = (a: Activity): ActivityDraft => ({
-  area: a.area, name: a.name, validator_name: a.validator_name ?? '', validator_title: a.validator_title ?? '', validator_contact: a.validator_contact ?? '',
+  area: a.area, name: a.name, validator_name: a.validator_name ?? '', validator_title: a.validator_title ?? '', validator_email: a.validator_email ?? '', validator_contact: a.validator_contact ?? '',
 });
 
 /** Activity + validator form shared by onboarding, the log screen and settings. */
@@ -120,9 +121,14 @@ export function ActivityForm({ initial, lockArea, onSubmit, onCancel, submitLabe
   initial: ActivityDraft; lockArea?: boolean; onSubmit: (d: ActivityDraft) => Promise<unknown>; onCancel?: () => void; submitLabel?: string;
 }) {
   const [d, setD] = useState(initial);
-  const { busy, error, run } = useAsync();
+  const { busy, error, run, setError } = useAsync();
   const set = (patch: Partial<ActivityDraft>) => setD(x => ({ ...x, ...patch }));
-  const submit = (e: FormEvent) => { e.preventDefault(); void run(() => onSubmit({ ...d, name: d.name.trim() })); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const email = d.validator_email.trim();
+    if (email && !isEmail(email)) { setError(`"${email}" doesn't look like an email address.`); return; }
+    void run(() => onSubmit({ ...d, name: d.name.trim() }));
+  };
   return (
     <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
       {!lockArea && (
@@ -142,7 +148,8 @@ export function ActivityForm({ initial, lockArea, onSubmit, onCancel, submitLabe
         <span className="label-sm">Validator <span className="muted">— an adult who supervises this activity and is not a relative</span></span>
         <input className="input" value={d.validator_name} onChange={e => set({ validator_name: e.target.value })} placeholder="Full name" aria-label="Validator name" />
         <input className="input" value={d.validator_title} onChange={e => set({ validator_title: e.target.value })} placeholder="Title · organization" aria-label="Validator title and organization" />
-        <input className="input" value={d.validator_contact} onChange={e => set({ validator_contact: e.target.value })} placeholder="Email or phone" aria-label="Validator contact" />
+        <input className="input" type="email" value={d.validator_email} onChange={e => set({ validator_email: e.target.value })} placeholder="Email, for approval requests" aria-label="Validator email" />
+        <input className="input" value={d.validator_contact} onChange={e => set({ validator_contact: e.target.value })} placeholder="Phone or other contact (optional)" aria-label="Validator contact" />
       </div>
       {error && <Notice kind="block">{error}</Notice>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -155,7 +162,8 @@ export function ActivityForm({ initial, lockArea, onSubmit, onCancel, submitLabe
 
 export const cleanDraft = (d: ActivityDraft) => ({
   area: d.area, name: d.name.trim(),
-  validator_name: d.validator_name.trim() || null, validator_title: d.validator_title.trim() || null, validator_contact: d.validator_contact.trim() || null,
+  validator_name: d.validator_name.trim() || null, validator_title: d.validator_title.trim() || null,
+  validator_email: d.validator_email.trim().toLowerCase() || null, validator_contact: d.validator_contact.trim() || null,
 });
 
 /** Brand mark + wordmark. `size` is the star's height in px. */

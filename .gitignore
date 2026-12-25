@@ -6,3 +6,8 @@ tsconfig.tsbuildinfo
 .vercel
 .env*
 !.env.example
+
+# Supabase CLI local state and function secrets
+supabase/.temp
+supabase/functions/.env
+deno.lock

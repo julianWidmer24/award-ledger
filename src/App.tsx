@@ -16,6 +16,7 @@ import { RecordBook } from './screens/RecordBook';
 import { Settings } from './screens/Settings';
 import { Resources } from './screens/Resources';
 import { FriendProfileScreen } from './screens/FriendProfile';
+import { ApprovePage } from './screens/Approve';
 
 const NAV: [Screen, string][] = [
   ['dash', 'Dashboard'], ['log', 'Log'], ['goals', 'Goals'], ['exp', 'Expedition'], ['friends', 'Friends'], ['book', 'Record book'], ['resources', 'Resources'],
@@ -48,13 +49,25 @@ function useScreen(): [Route, (s: Screen, param?: string) => void] {
 
 export interface ScreenProps { go: (s: Screen, param?: string) => void }
 
+/** The token in an approval link (#/approve/<token>), or null. Kept in the hash so it never reaches server logs. */
+const approveTokenFromHash = () => window.location.hash.match(/^#\/?approve\/([^/?#]+)/)?.[1] ?? null;
+
 export function App() {
   const [theme, setTheme] = usePref<'light' | 'dark'>('theme', 'light');
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  const [approveToken, setApproveToken] = useState(approveTokenFromHash);
+  useEffect(() => {
+    const onHash = () => setApproveToken(approveTokenFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   return (
     <div className="app" data-theme={theme}>
-      {isConfigured ? <StoreProvider><Shell theme={theme} setTheme={setTheme} /></StoreProvider> : <Setup />}
+      {!isConfigured ? <Setup />
+        // Approval links work without an account and without loading anyone's data.
+        : approveToken ? <ApprovePage token={approveToken} />
+        : <StoreProvider><Shell theme={theme} setTheme={setTheme} /></StoreProvider>}
     </div>
   );
 }
