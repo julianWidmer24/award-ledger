@@ -12,6 +12,8 @@ Built with Vite + React + TypeScript on the front end and Supabase (Postgres + A
    2. `2026-09-16-friend-profiles-and-shared-expeditions.sql`
    3. `2026-09-16-social-feed.sql`
    4. `2026-12-25-access-rules.sql`
+   5. `2026-12-26-1-approval-statuses.sql` (on its own: Postgres can't use a new status value in the same run that adds it)
+   6. `2026-12-26-2-approvals.sql`
 
    Together they create the tables, storage buckets, row-level security policies and the functions the app calls. The migrations are safe to re-run, but re-run them all, in this order: an older file re-creates its own version of a policy, and the newer files put the corrected one back. `schema.sql` is only for a new database: on one that already has the migrations it stops with "cannot change return type of existing function" and changes nothing.
 3. **Copy the API keys.** *Project Settings → API*: copy the *Project URL* and the *anon public* key.
@@ -40,13 +42,49 @@ npx vercel deploy --prod
 
 In Supabase, *Authentication → URL Configuration* must list the deployed origin so confirmation and password-reset emails link back to the app: set *Site URL* to `https://award-ledger.vercel.app` and add `https://award-ledger.vercel.app/**` (plus `http://localhost:5173/**` for local testing) under *Redirect URLs*.
 
+## Email approvals
+
+Validators approve logged sessions, and the advisor signs goals, by email. Neither needs an account.
+
+1. The participant sends a batch from the dashboard (one email per validator) or a goal version from Goals. Missing validator or advisor emails are asked for at that point and saved.
+2. The `approvals` Edge Function (`supabase/functions/approvals/`) checks who is signed in, asks the database to create the requests, emails each approver a link, and then marks the entries **Sent** (or the goal **Awaiting**). If an email fails, the request is marked failed and nothing is marked sent.
+3. The link opens `#/approve/<token>` in the app. Opening it only shows the request; the approver approves or returns each item, adds an optional note, types their name and presses submit. Each link works once and expires after 30 days. Resending sends a new link and retires the old one; cancelling unlocks the items.
+4. The participant sees who answered, when, and any note. Returned items can be edited and sent again.
+
+Rules the database enforces, whatever the browser does:
+
+- Only the approver's answer can make an entry Validated or a goal Signed. A participant can't set those statuses, even by calling the API directly.
+- An entry that is out for approval or validated can't be edited (date, hours, activity, description), and one out for approval can't be deleted. A goal with the advisor can't be edited, and editing a signed goal (title or text) starts a new, unsigned version.
+- Links are 32 random bytes from Postgres's `gen_random_bytes`; only their SHA-256 hash is stored. The approval page and its two functions (`approval_view`, `approval_respond`) see only the one request the link belongs to.
+- The participant's own account email can't be the approver, and each participant can send at most 10 approval emails an hour and 30 a day.
+- Entries and goals marked validated or signed before email approvals existed are kept and shown as **self-reported**.
+
+**Known limit.** The participant types in the approver's email, so an approval shows that whoever controls that inbox approved, not who they are.
+
+**Later: mentor accounts.** Every request and decision is stored (`approval_requests`, `approval_items`) with the approver's email, name, role, decision, note and time, so a future mentor account could claim past requests once its email is verified. Not built yet. Also left for later: trip leaders approving a completed expedition, which raises the question of whose approval counts on a shared trip.
+
+### Setting up email
+
+The function sends through [Resend](https://resend.com) (`supabase/functions/_shared/email.ts` is the only file that knows that). Keys live only in Supabase, never in a `VITE_` variable.
+
+1. Install the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started), then `supabase login` and `supabase link --project-ref <your project ref>`.
+2. Set the function's secrets. To try it without sending anything, use log mode: emails, including their links, appear in the function's logs.
+   ```bash
+   supabase secrets set APP_URL=https://award-ledger.vercel.app EMAIL_MODE=log
+   ```
+   To send for real, verify a sending domain in Resend, then:
+   ```bash
+   supabase secrets set EMAIL_MODE=send RESEND_API_KEY=re_... EMAIL_FROM="Award Ledger <approvals@your-domain>"
+   ```
+3. Deploy: `supabase functions deploy approvals`. `supabase/config.toml` turns off the platform's JWT check for this function because it verifies the user itself, which works with both legacy and new Supabase keys.
+
 ## Password reset
 
 "Forgot password?" on the sign-in page calls `resetPasswordForEmail` with `redirectTo` set to the current origin. The emailed link returns the user to the app with a recovery session; Supabase fires `PASSWORD_RECOVERY`, the store flips `recovering`, and `App` shows `ResetPassword` until a new password is saved. Signed-in users can also change their password from Settings.
 
 ## Features at a glance
 
-- **Log** sessions against activities with named validators; rules (paid work, private businesses, pre-registration dates) are checked before saving. Entries move Logged → Sent → Validated.
+- **Log** sessions against activities with named validators; rules (paid work, private businesses, pre-registration dates) are checked before saving. Entries move Logged → Sent → Validated (or Returned), with validators approving by email.
 - **Dashboard** with rings / ledger / pace views, level ladder, time gate, deadline, derived to-dos, and a getting-started checklist for new accounts.
 - **Goals** per program area with versions and advisor sign-off; **Expeditions** with itineraries, shared planning with friends (invites, members, per-person reflections); **Record book** preview with real blockers; **Resources** (official Congressional Award documents, private uploads, saved links).
 - **Friends**: friend codes, profiles that show shared goals and logs (each with a sharing toggle), and a feed — posts with photos/videos attached to sessions or expeditions, kudos and comments. Media lives in a private bucket readable only by the poster's friends via signed URLs.
@@ -67,7 +105,13 @@ The database tests load the real `schema.sql` and migrations into [PGlite](https
 cd tests && npm install && npm test
 ```
 
-`tests/db/supabase-stubs.sql` stands in for the parts of Supabase the SQL relies on (`auth.uid()`, the `authenticated` role, the `storage` tables). `tests/db/legacy-holes.test.ts` reproduces the bugs on the old SQL; `tests/db/access-rules.test.ts` checks they are closed.
+`tests/db/supabase-stubs.sql` stands in for the parts of Supabase the SQL relies on (`auth.uid()`, the `anon` / `authenticated` / `service_role` roles and their default grants, the `storage` tables). `tests/db/legacy-holes.test.ts` reproduces the bugs on the old SQL; `tests/db/access-rules.test.ts` checks they are closed; `tests/db/approvals.test.ts` walks through the approval flow; `tests/functions/` checks the approval email.
+
+The Edge Function's own logic is tested with [Deno](https://deno.com) against a fake Supabase on localhost, with email in log mode:
+
+```bash
+cd supabase/functions && deno test --allow-env --allow-net tests/
+```
 
 ## Layout
 
@@ -75,6 +119,7 @@ cd tests && npm install && npm test
 | --- | --- |
 | `supabase/schema.sql` | Database schema, policies and RPC functions |
 | `supabase/migrations/` | Changes since the first schema, run in the order under Setup |
+| `supabase/functions/` | The `approvals` Edge Function and its shared email code |
 | `tests/` | Database tests (separate `package.json`) |
 | `src/data.ts` | Award rules: levels, program areas, static copy |
 | `src/derive.ts` | Pure calculations: pace, ladder, time gates, log rules, record-book issues, derived tasks |

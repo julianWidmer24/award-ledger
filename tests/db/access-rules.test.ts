@@ -142,9 +142,9 @@ describe('entries', () => {
   it('leaves existing rows that break the new rules alone, and still lets them be edited', async () => {
     const a = await activity(ana);
     // Rows written before the migration (simulated as the owner, which skips the checks).
-    await t.admin(`insert into entries (user_id, activity_id, date, hours, status) values ($1, $2, $3, 3, 'validated')`, [ana.id, a, daysFromNow(10)]);
+    await t.admin(`insert into entries (user_id, activity_id, date, hours, status) values ($1, $2, $3, 3, 'logged')`, [ana.id, a, daysFromNow(10)]);
     await ana.q(`update entries set description = 'note'`);
-    expect(await ana.q('select status, description from entries')).toEqual([{ status: 'validated', description: 'note' }]);
+    expect(await ana.q('select status, description from entries')).toEqual([{ status: 'logged', description: 'note' }]);
   });
 });
 

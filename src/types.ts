@@ -11,6 +11,7 @@ export interface Profile {
   registered_on: string | null; // YYYY-MM-DD
   target_level: LevelId;
   advisor_name: string | null;
+  advisor_email: string | null;
   sharing: Partial<Record<ShareKey, boolean>>;
   onboarded_at: string | null;
   created_at: string;
@@ -24,11 +25,12 @@ export interface Activity {
   validator_name: string | null;
   validator_title: string | null;
   validator_contact: string | null;
+  validator_email: string | null;
   archived: boolean;
   created_at: string;
 }
 
-export type EntryStatus = 'logged' | 'sent' | 'validated';
+export type EntryStatus = 'logged' | 'sent' | 'validated' | 'returned';
 
 export interface Entry {
   id: string;
@@ -38,10 +40,12 @@ export interface Entry {
   hours: number;
   description: string | null;
   status: EntryStatus;
+  /** The approval decision behind this status; null on a validated entry means self-reported. */
+  approval_item_id: string | null;
   created_at: string;
 }
 
-export type GoalStatus = 'draft' | 'awaiting' | 'signed';
+export type GoalStatus = 'draft' | 'awaiting' | 'signed' | 'returned';
 
 export interface GoalRevision { v: number; note: string; date: string; text: string }
 
@@ -55,8 +59,39 @@ export interface Goal {
   status: GoalStatus;
   dated: string;
   history: GoalRevision[];
+  /** The advisor's decision behind this status; null on a signed goal means self-reported. */
+  approval_item_id: string | null;
   updated_at: string;
 }
+
+/** An approval request as returned by my_approvals() (see the approvals migration). */
+export interface ApprovalItem {
+  id: string;
+  entry_id: string | null;
+  goal_id: string | null;
+  snapshot: { date?: string; hours?: number; activity?: string; area?: string; description?: string | null; title?: string; text?: string; version?: number };
+  decision: 'approved' | 'returned' | null;
+  note: string | null;
+  decided_at: string | null;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  kind: 'entries' | 'goal';
+  approver_role: 'validator' | 'advisor';
+  approver_email: string;
+  approver_name: string | null;
+  status: 'sending' | 'sent' | 'completed' | 'cancelled';
+  created_at: string;
+  sent_at: string | null;
+  responded_at: string | null;
+  responder_name: string | null;
+  expires_at: string | null;
+  items: ApprovalItem[];
+}
+
+/** What the Edge Function reports after sending. */
+export interface SendResult { sent: { approver_email: string; items: number }[]; failed: { approver_email: string; error: string }[] }
 
 export interface ItineraryDay { day: string; route: string; miles: string; camp: string }
 

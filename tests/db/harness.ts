@@ -36,6 +36,10 @@ export interface TestDb {
   createUser(name: string, email?: string): Promise<User>;
   /** Run a query as the database owner. */
   admin<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** Run a query the way an Edge Function does with the service-role / secret key. */
+  service<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** Run a query as a visitor with no account (the public approval page). */
+  anon<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
 }
 
 export interface User {
@@ -77,7 +81,10 @@ export async function makeDb(opts: { files?: string[] } = {}): Promise<TestDb> {
     return { id, email, q: (sql, params) => asRole('authenticated', { sub: id, role: 'authenticated', email }, sql, params) };
   };
 
-  return { db, runFiles, createUser, admin };
+  const service = <T,>(sql: string, params?: unknown[]) => asRole<T>('service_role', { role: 'service_role' }, sql, params);
+  const anon = <T,>(sql: string, params?: unknown[]) => asRole<T>('anon', { role: 'anon' }, sql, params);
+
+  return { db, runFiles, createUser, admin, service, anon };
 }
 
 /** Expect a promise to reject with a message matching `re`. */

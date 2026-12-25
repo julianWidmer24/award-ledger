@@ -41,3 +41,11 @@ create or replace function storage.foldername(name text) returns text[] language
   select (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1];
 $$;
 grant usage on schema storage to anon, authenticated, service_role;
+
+-- Supabase's defaults: every new table and function in `public` is granted to all three API
+-- roles, and row-level security is what actually protects the data. Mirroring this means the
+-- tests catch anything left open to visitors without an account.
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;

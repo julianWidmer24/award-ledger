@@ -1,11 +1,12 @@
-import { useState, type CSSProperties } from 'react';
+import { Fragment, useState, type CSSProperties } from 'react';
 import type { ScreenProps } from '../App';
 import { ENTRY_STATUS, areaByKey, levelById, type DashboardLayout } from '../data';
-import { activityById, areaProgress, expeditionSummary, gate, ladder, RING_CIRCUMFERENCE, tasks, timeline, type AreaProgress } from '../derive';
+import { activityById, areaProgress, expeditionSummary, gate, ladder, openRequestFor, RING_CIRCUMFERENCE, sendableEntries, tasks, timeline, type AreaProgress } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate } from '../lib/dates';
 import { usePref, useSnapshot, useStore } from '../store';
 import { Bar, CheckIcon, Notice, paceColor, ringColor, useAsync, useCountUp, useMounted } from '../components/ui';
 import { GettingStarted } from '../components/GettingStarted';
+import { ApprovalRequests, EntryApproval, EntryEditor, SendPanel } from '../components/Approvals';
 
 const LAYOUTS: [DashboardLayout, string][] = [['rings', 'Rings'], ['ledger', 'Ledger'], ['pace', 'Pace']];
 
@@ -22,9 +23,9 @@ export function Dashboard({ go }: ScreenProps) {
   const exp = expeditionSummary(s, target);
   const todo = tasks(s, target, t);
   const pending = s.entries.filter(e => e.status !== 'validated').length;
-  const withValidator = new Set(s.activities.filter(a => a.validator_name).map(a => a.id));
-  const sendable = s.entries.filter(e => e.status === 'logged' && withValidator.has(e.activity_id)).map(e => e.id);
-  const sent = s.entries.filter(e => e.status === 'sent').map(e => e.id);
+  const sendable = sendableEntries(s);
+  const [sending, setSending] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const recent = showAll ? s.entries : s.entries.slice(0, 7);
 
@@ -129,9 +130,12 @@ export function Dashboard({ go }: ScreenProps) {
           <h4>Recent entries</h4>
           <span className="row" style={{ gap: 8 }}>
             <span className="text-muted small">{pending} awaiting validation</span>
-            {sendable.length > 0 && <button className="btn btn-secondary" disabled={busy} onClick={() => void run(() => api.setEntryStatus(sendable, 'sent'))} style={{ padding: '4px 12px', fontSize: 13 }}>Send {sendable.length} for validation</button>}
-            {sent.length > 0 && <button className="btn btn-ghost" disabled={busy} onClick={() => void run(() => api.setEntryStatus(sent, 'validated'))} style={{ padding: '4px 10px', fontSize: 13, fontFamily: 'var(--font-body)' }}>Mark {sent.length} validated</button>}
+            {sendable.length > 0 && !sending && <button className="btn btn-secondary" disabled={busy} onClick={() => setSending(true)} style={{ padding: '4px 12px', fontSize: 13 }}>Send {sendable.length} for validation</button>}
           </span>
+        </div>
+        <div className="stack" style={{ marginBottom: 'var(--space-3)' }}>
+          {sending && <SendPanel s={s} onClose={() => setSending(false)} />}
+          <ApprovalRequests s={s} />
         </div>
         {s.entries.length === 0 ? (
           <div className="card pad"><p className="card-body plain">No sessions yet. <button className="link-btn" onClick={() => go('log')}>Log your first one</button> — anything since {fmtDate(t.registered)} counts.</p></div>
@@ -144,18 +148,23 @@ export function Dashboard({ go }: ScreenProps) {
                   const act = activityById(s, e.activity_id);
                   const date = parseISODate(e.date);
                   const [label, tagClass] = ENTRY_STATUS[e.status];
+                  const editable = (e.status === 'logged' || e.status === 'returned') && !openRequestFor(s, { entryId: e.id });
                   return (
-                    <tr key={e.id}>
+                    <Fragment key={e.id}>
+                    <tr>
                       <td className="nowrap num">{date ? fmtDayMonth(date) : e.date}</td>
                       <td>{act?.name ?? '—'}{e.description && <div className="small muted">{e.description}</div>}</td>
                       <td className="text-muted">{act ? areaByKey(act.area).label : '—'}</td>
                       <td className="num" style={{ textAlign: 'right' }}>{e.hours}</td>
                       <td className="text-muted" style={{ fontSize: 13 }}>{act?.validator_name ?? '— none set'}</td>
-                      <td><span className={`tag ${tagClass}`}>{label}</span></td>
-                      <td style={{ textAlign: 'right' }}>
-                        {e.status === 'logged' && <button className="link-btn small" disabled={busy} onClick={() => { if (confirm('Delete this entry?')) void run(() => api.deleteEntry(e.id)); }}>Delete</button>}
+                      <td><span className={`tag ${tagClass}`}>{label}</span><EntryApproval s={s} e={e} /></td>
+                      <td style={{ textAlign: 'right' }} className="nowrap">
+                        {editable && editingId !== e.id && <button className="link-btn small" onClick={() => setEditingId(e.id)}>Edit</button>}
+                        {editable && <> <button className="link-btn small" disabled={busy} onClick={() => { if (confirm('Delete this entry?')) void run(() => api.deleteEntry(e.id)); }}>Delete</button></>}
                       </td>
                     </tr>
+                    {editingId === e.id && <tr><td colSpan={7}><EntryEditor s={s} e={e} onDone={() => setEditingId(null)} /></td></tr>}
+                    </Fragment>
                   );
                 })}
               </tbody>

@@ -5,6 +5,7 @@ import { toISODate } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
 import { supabase } from '../lib/supabase';
 import { ActivityForm, Field, Notice, cleanDraft, draftFrom, emptyActivity, useAsync } from '../components/ui';
+import { isEmail } from '../lib/email';
 import type { Activity } from '../types';
 import { AvatarUpload } from '../components/AvatarUpload';
 
@@ -12,7 +13,7 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
   const s = useSnapshot();
   const { api, session } = useStore();
   const p = s.profile;
-  const [form, setForm] = useState({ display_name: p.display_name, school: p.school ?? '', birthday: p.birthday ?? '', registered_on: p.registered_on ?? '', advisor_name: p.advisor_name ?? '', target_level: p.target_level });
+  const [form, setForm] = useState({ display_name: p.display_name, school: p.school ?? '', birthday: p.birthday ?? '', registered_on: p.registered_on ?? '', advisor_name: p.advisor_name ?? '', advisor_email: p.advisor_email ?? '', target_level: p.target_level });
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }));
   const profile = useAsync();
   const [saved, setSaved] = useState(false);
@@ -64,7 +65,7 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
                     <div key={a.id} className="activity" style={{ cursor: 'default' }}>
                       <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{a.name}</span>
-                        <span className="muted" style={{ fontSize: 11.5 }}>{a.validator_name ? `${a.validator_name}${a.validator_title ? ' · ' + a.validator_title : ''}${a.validator_contact ? ' · ' + a.validator_contact : ''}` : 'No validator yet'}</span>
+                        <span className="muted" style={{ fontSize: 11.5 }}>{a.validator_name ? `${a.validator_name}${a.validator_title ? ' · ' + a.validator_title : ''}${a.validator_email ? ' · ' + a.validator_email : ' · no email yet'}${a.validator_contact ? ' · ' + a.validator_contact : ''}` : 'No validator yet'}</span>
                       </span>
                       <span className="row" style={{ gap: 8, flex: 'none' }}>
                         <span className="small muted num">{hoursFor(a.id)} h</span>
@@ -80,7 +81,7 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
           </div>
         </div>
 
-        <form className="card pad" style={{ gap: 'var(--space-3)' }} onSubmit={e => { e.preventDefault(); setSaved(false); void profile.run(async () => { await api.updateProfile({ display_name: form.display_name.trim(), school: form.school.trim() || null, birthday: form.birthday || null, registered_on: form.registered_on || null, advisor_name: form.advisor_name.trim() || null, target_level: form.target_level }); setSaved(true); }); }}>
+        <form className="card pad" style={{ gap: 'var(--space-3)' }} onSubmit={e => { e.preventDefault(); setSaved(false); const advisorEmail = form.advisor_email.trim().toLowerCase(); if (advisorEmail && !isEmail(advisorEmail)) { profile.setError(`"${advisorEmail}" doesn't look like an email address.`); return; } if (advisorEmail && advisorEmail === session?.user.email?.toLowerCase()) { profile.setError('That is your own email. Your advisor has to be someone else.'); return; } void profile.run(async () => { await api.updateProfile({ advisor_email: advisorEmail || null, display_name: form.display_name.trim(), school: form.school.trim() || null, birthday: form.birthday || null, registered_on: form.registered_on || null, advisor_name: form.advisor_name.trim() || null, target_level: form.target_level }); setSaved(true); }); }}>
           <div className="card-kicker">Profile</div>
           <AvatarUpload name={p.display_name} url={p.avatar_url} />
           <Field label="Name"><input className="input" value={form.display_name} onChange={e => set({ display_name: e.target.value })} required /></Field>
@@ -88,6 +89,7 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
           <Field label="Date of birth" hint="Sets your 24th-birthday deadline."><input className="input" type="date" value={form.birthday} max={toISODate(new Date())} onChange={e => set({ birthday: e.target.value })} /></Field>
           <Field label="Program registration date" hint="Hours before this date don't count."><input className="input" type="date" value={form.registered_on} max={toISODate(new Date())} onChange={e => set({ registered_on: e.target.value })} /></Field>
           <Field label="Advisor" hint="Signs your goals and, at the end, the record book."><input className="input" value={form.advisor_name} onChange={e => set({ advisor_name: e.target.value })} placeholder="Prof. L. Okonkwo · faculty advisor" /></Field>
+          <Field label="Advisor's email" hint="Goal signature requests go here."><input className="input" type="email" value={form.advisor_email} onChange={e => set({ advisor_email: e.target.value })} placeholder="advisor@school.edu" /></Field>
           <Field label="Target level">
             <select className="input" value={form.target_level} onChange={e => set({ target_level: e.target.value as typeof form.target_level })}>
               {LEVELS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}

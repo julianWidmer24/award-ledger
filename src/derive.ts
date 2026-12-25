@@ -1,6 +1,6 @@
 // Pure progress calculations over a participant's data. Nothing here touches the network.
 import { AREAS, GOAL_AREAS, LEVELS, PACE_WEEKS, areaByKey, levelById, type Area, type AreaKey, type Level, type Screen } from './data';
-import type { Activity, Entry, Expedition, ExpeditionInvite, Goal, MyMembership, Profile, Resource } from './types';
+import type { Activity, ApprovalItem, ApprovalRequest, Entry, Expedition, ExpeditionInvite, Goal, MyMembership, Profile, Resource } from './types';
 import { DAY_MS, addDays, addMonths, addYears, fmtDate, fmtMonth, monthsBetween, parseISODate, startOfToday } from './lib/dates';
 
 export interface Snapshot {
@@ -12,12 +12,39 @@ export interface Snapshot {
   memberships: MyMembership[];
   expeditionInvites: ExpeditionInvite[];
   resources: Resource[];
+  approvals: ApprovalRequest[];       // my approval requests, newest first
 }
 
 export const RING_CIRCUMFERENCE = 263.9; // 2π × r42
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export const activityById = (s: Snapshot, id: string) => s.activities.find(a => a.id === id);
+
+// ─── Approvals ───────────────────────────────────────────────────────────────
+/** Validated or signed with no approval behind it: marked by the participant before email approvals existed. */
+export const isSelfReported = (x: { status: string; approval_item_id: string | null }) =>
+  (x.status === 'validated' || x.status === 'signed') && !x.approval_item_id;
+
+/** The request and item holding a given decision (an entry's or goal's approval_item_id). */
+export function decisionFor(s: Snapshot, itemId: string | null): { request: ApprovalRequest; item: ApprovalItem } | null {
+  if (!itemId) return null;
+  for (const request of s.approvals) {
+    const item = request.items.find(i => i.id === itemId);
+    if (item) return { request, item };
+  }
+  return null;
+}
+
+/** The request an entry or goal is currently out in, if any. */
+export const openRequestFor = (s: Snapshot, ref: { entryId?: string; goalId?: string }) =>
+  s.approvals.find(r => (r.status === 'sent' || r.status === 'sending') && r.items.some(i => (ref.entryId && i.entry_id === ref.entryId) || (ref.goalId && i.goal_id === ref.goalId))) ?? null;
+
+/** Entries that can go out by email: logged or returned (or marked sent before email approvals, with no request), with a validator named. */
+export function sendableEntries(s: Snapshot): Entry[] {
+  const withValidator = new Set(s.activities.filter(a => a.validator_name).map(a => a.id));
+  return s.entries.filter(e => withValidator.has(e.activity_id)
+    && (e.status === 'logged' || e.status === 'returned' || (e.status === 'sent' && !openRequestFor(s, { entryId: e.id }))));
+}
 
 // ─── Time ────────────────────────────────────────────────────────────────────
 export interface Timeline {
@@ -174,11 +201,14 @@ export interface DerivedTask { id: string; title: string; sub: string; screen: S
 
 export function tasks(s: Snapshot, target: Level, t: Timeline): DerivedTask[] {
   const out: DerivedTask[] = [];
-  const withValidator = new Set(s.activities.filter(a => a.validator_name).map(a => a.id));
-  const logged = s.entries.filter(e => e.status === 'logged' && withValidator.has(e.activity_id));
+  const logged = sendableEntries(s);
   if (logged.length) {
     const names = [...new Set(logged.map(e => activityById(s, e.activity_id)?.name.split(' — ')[0] ?? ''))].slice(0, 3).join(', ');
-    out.push({ id: 'send', title: `Send ${logged.length} logged ${logged.length === 1 ? 'entry' : 'entries'} for validation`, sub: names, screen: 'dash', urgent: logged.length >= 3 });
+    out.push({ id: 'send', title: `Send ${logged.length} ${logged.length === 1 ? 'entry' : 'entries'} for validation`, sub: names, screen: 'dash', urgent: logged.length >= 3 });
+  }
+  const returned = s.entries.filter(e => e.status === 'returned');
+  if (returned.length) {
+    out.push({ id: 'returned', title: `${returned.length} ${returned.length === 1 ? 'entry was' : 'entries were'} returned by a validator`, sub: 'Read the note, fix the entry and send it again', screen: 'dash', urgent: true });
   }
   const hoursByAct = new Map<string, number>();
   for (const e of s.entries) hoursByAct.set(e.activity_id, (hoursByAct.get(e.activity_id) ?? 0) + Number(e.hours));
@@ -191,6 +221,7 @@ export function tasks(s: Snapshot, target: Level, t: Timeline): DerivedTask[] {
     const goal = s.goals.find(x => x.area === g.key);
     if (!goal || !goal.text.trim()) out.push({ id: 'goal-' + g.key, title: `Write your ${g.name} goal`, sub: 'Goals are dated before the hours start; the advisor signs each version', screen: 'goals', urgent: false });
     else if (goal.status === 'awaiting') out.push({ id: 'sign-' + g.key, title: `Follow up on ${g.name} goal v${goal.version} signature`, sub: `Awaiting advisor since ${fmtDate(parseISODate(goal.dated)!)}`, screen: 'goals', urgent: false });
+    else if (goal.status === 'returned') out.push({ id: 'ret-' + g.key, title: `Revise your ${g.name} goal`, sub: 'Your advisor returned it with a note', screen: 'goals', urgent: true });
   }
   for (const a of areaProgress(s, target, t)) {
     if (!a.onPace && a.remaining > 0) {
@@ -230,7 +261,7 @@ export function recordBookSections(s: Snapshot, target: Level, t: Timeline): Boo
   for (const g of GOAL_AREAS) {
     const goal = s.goals.find(x => x.area === g.key);
     if (!goal || !goal.text.trim()) goalIssues.push(`${g.name} goal not written`);
-    else if (goal.status !== 'signed') goalIssues.push(`${g.name} goal v${goal.version} ${goal.status === 'awaiting' ? 'awaiting advisor signature' : 'is still a draft'}`);
+    else if (goal.status !== 'signed') goalIssues.push(`${g.name} goal v${goal.version} ${goal.status === 'awaiting' ? 'awaiting advisor signature' : goal.status === 'returned' ? 'was returned by your advisor' : 'is still a draft'}`);
     else signed++;
   }
   const goals = sec('02', 'Written goals', `${signed} of 4 signed by advisor`, signed / 4 * 100, signed === 4 ? 'Complete' : 'In progress', goalIssues);
@@ -240,8 +271,8 @@ export function recordBookSections(s: Snapshot, target: Level, t: Timeline): Boo
     const entries = s.entries.filter(e => acts.some(x => x.id === e.activity_id));
     const issues: string[] = [];
     if (a.remaining > 0) issues.push(`${a.remaining} h short of the ${a.req} h minimum${a.onPace ? '' : ' · behind pace'}`);
-    const sent = entries.filter(e => e.status === 'sent').length, logged = entries.filter(e => e.status === 'logged').length;
-    if (sent || logged) issues.push([sent && `${sent} sent, not yet validated`, logged && `${logged} logged, not sent`].filter(Boolean).join(' · '));
+    const sent = entries.filter(e => e.status === 'sent').length, logged = entries.filter(e => e.status === 'logged').length, back = entries.filter(e => e.status === 'returned').length;
+    if (sent || logged || back) issues.push([sent && `${sent} sent, not yet validated`, logged && `${logged} logged, not sent`, back && `${back} returned by the validator`].filter(Boolean).join(' · '));
     for (const x of acts) if (!x.validator_name && entries.some(e => e.activity_id === x.id)) issues.push(`${x.name} has no validator`);
     const validators = new Set(acts.filter(x => x.validator_name).map(x => x.validator_name)).size;
     const state = a.remaining === 0 && !issues.length ? 'Complete' : !a.onPace && a.remaining > 0 ? 'Blocked' : 'In progress';

@@ -1,27 +1,48 @@
 import { useEffect, useState } from 'react';
 import type { ScreenProps } from '../App';
 import { GOAL_AREAS, GOAL_STATUS, type GoalArea } from '../data';
-import { fmtISO } from '../lib/dates';
+import { decisionFor, isSelfReported, openRequestFor } from '../derive';
+import { fmtDate, fmtISO } from '../lib/dates';
+import { isEmail } from '../lib/email';
 import { useSnapshot, useStore } from '../store';
+import type { SendResult } from '../types';
 import { Field, Notice, useAsync } from '../components/ui';
+
+const stamp = (iso: string | null | undefined) => (iso ? fmtDate(new Date(iso)) : '—');
 
 export function Goals(_: ScreenProps) {
   const s = useSnapshot();
-  const { api } = useStore();
+  const { api, session } = useStore();
   const [area, setArea] = useState<GoalArea>('vps');
   const goal = s.goals.find(g => g.area === area);
   const meta = GOAL_AREAS.find(g => g.key === area)!;
   const [title, setTitle] = useState(goal?.title ?? '');
   const [text, setText] = useState(goal?.text ?? '');
   const [note, setNote] = useState('');
-  const { busy, error, run } = useAsync();
+  const { busy, error, run, setError } = useAsync();
+  const [advisorEmail, setAdvisorEmail] = useState(s.profile.advisor_email ?? '');
+  const [sendResult, setSendResult] = useState<SendResult | null>(null);
 
   // Reset the editor when the selected area (or its saved goal) changes.
-  useEffect(() => { setTitle(goal?.title ?? ''); setText(goal?.text ?? ''); setNote(''); }, [area, goal?.id, goal?.version, goal?.title, goal?.text]);
+  useEffect(() => { setTitle(goal?.title ?? ''); setText(goal?.text ?? ''); setNote(''); setSendResult(null); }, [area, goal?.id, goal?.version, goal?.title, goal?.text]);
 
+  const open = goal ? openRequestFor(s, { goalId: goal.id }) : null;
+  const decision = goal ? decisionFor(s, goal.approval_item_id) : null;
+  const selfSigned = !!goal && isSelfReported(goal);
   const dirty = title.trim() !== (goal?.title ?? '') || text.trim() !== (goal?.text ?? '');
-  const revising = !!goal && goal.status !== 'draft' && text.trim() !== goal.text.trim();
-  const [statusLabel, tagClass] = goal ? GOAL_STATUS[goal.status] : ['Not written', 'tag-neutral'];
+  // Changing the title or the text of a signed goal starts a new, unsigned version.
+  const revising = !!goal && goal.status === 'signed' && dirty;
+  const [statusLabel, tagClass] = !goal ? ['Not written', 'tag-neutral'] : selfSigned ? ['Signed · self-reported', 'tag-neutral'] : GOAL_STATUS[goal.status];
+  const canSend = !!goal && !dirty && !open && goal.status !== 'signed' && !!goal.text.trim() && !!goal.title.trim();
+  const needEmail = !s.profile.advisor_email;
+
+  const send = () => {
+    if (!goal) return;
+    const email = advisorEmail.trim().toLowerCase();
+    if (needEmail && !isEmail(email)) { setError("Enter your advisor's email address."); return; }
+    if (needEmail && email === session?.user.email?.toLowerCase()) { setError('That is your own email. Your advisor has to be someone else.'); return; }
+    void run(async () => setSendResult(await api.sendGoal(goal.id, needEmail ? email : undefined)));
+  };
 
   return (
     <section className="screen" aria-label="Goal setting">
@@ -35,7 +56,7 @@ export function Goals(_: ScreenProps) {
         <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
           {GOAL_AREAS.map(g => {
             const gl = s.goals.find(x => x.area === g.key);
-            const [st, cls] = gl ? GOAL_STATUS[gl.status] : ['Not written', 'tag-neutral'];
+            const [st, cls] = !gl ? ['Not written', 'tag-neutral'] : isSelfReported(gl) ? ['Signed · self-reported', 'tag-neutral'] : GOAL_STATUS[gl.status];
             return (
               <button key={g.key} className={`card goal-item${g.key === area ? ' on' : ''}`} aria-pressed={g.key === area} onClick={() => setArea(g.key)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span className="card-kicker">{g.name}</span><span className={`tag ${cls}`}>{st}</span></div>
@@ -51,9 +72,9 @@ export function Goals(_: ScreenProps) {
             <div><div className="card-kicker">{meta.name}</div><h3 style={{ margin: '4px 0 0' }}>{goal?.title || 'New goal'}</h3></div>
             <span className={`tag ${tagClass}`} style={{ fontSize: 12, padding: '6px 14px' }}>{statusLabel}</span>
           </div>
-          <Field label="Title"><input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Emergency department volunteering" required /></Field>
+          <Field label="Title"><input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Emergency department volunteering" required readOnly={!!open} /></Field>
           <Field label={`Goal statement${goal ? ` · v${goal.version}` : ''}`} hint="Specific and measurable: what you'll do, how often, and what 'done' looks like.">
-            <textarea className="input" rows={5} value={text} onChange={e => setText(e.target.value)} required placeholder={`e.g. ${placeholders[area]}`} style={{ borderRadius: 'var(--radius-md)', fontSize: 15, lineHeight: 1.5, minHeight: 130 }} />
+            <textarea className="input" rows={5} value={text} onChange={e => setText(e.target.value)} required readOnly={!!open} placeholder={`e.g. ${placeholders[area]}`} style={{ borderRadius: 'var(--radius-md)', fontSize: 15, lineHeight: 1.5, minHeight: 130 }} />
           </Field>
           {revising && (
             <Field label="What changed?" hint="Kept in the revision history so your advisor sees why v${goal.version + 1} differs.">
@@ -74,12 +95,33 @@ export function Goals(_: ScreenProps) {
               </div>
             </div>
           )}
+          {open && (
+            <Notice>
+              v{open.items[0]?.snapshot.version} is with {open.approver_name ? `${open.approver_name} (${open.approver_email})` : open.approver_email}, emailed {stamp(open.sent_at)}.
+              Editing is locked until they answer or you cancel.{' '}
+              <button type="button" className="link-btn" disabled={busy} onClick={() => void run(async () => setSendResult(await api.resendApproval(open.id)))}>Resend</button>{' · '}
+              <button type="button" className="link-btn" disabled={busy} onClick={() => { if (confirm('Cancel this request? The link stops working and you can edit the goal again.')) void run(() => api.cancelApproval(open.id)); }}>Cancel request</button>
+            </Notice>
+          )}
+          {goal?.status === 'returned' && decision && (
+            <Notice kind="block">Returned by {decision.request.responder_name} {stamp(decision.item.decided_at)}{decision.item.note ? `: “${decision.item.note}”` : '.'} Edit the goal and send it again.</Notice>
+          )}
+          {goal?.status === 'signed' && decision?.item.decision === 'approved' && !dirty && (
+            <Notice kind="ok">v{goal.version} signed by {decision.request.responder_name} ({decision.request.approver_email}) {stamp(decision.item.decided_at)}. Editing the title or text starts a new version.</Notice>
+          )}
+          {selfSigned && !dirty && <Notice>Marked as signed before email approvals, so there is no advisor approval on file (self-reported). Editing it starts a new version you can send by email.</Notice>}
+          {goal?.status === 'awaiting' && !open && <Notice>Marked as awaiting before email approvals; nothing was emailed. Send it by email to get a real signature.</Notice>}
+          {canSend && needEmail && (
+            <Field label="Advisor's email" hint="Saved to your profile. Your advisor signs by following the link in the email; no account needed.">
+              <input className="input" type="email" value={advisorEmail} onChange={e => setAdvisorEmail(e.target.value)} placeholder="advisor@school.edu" />
+            </Field>
+          )}
+          {sendResult?.sent.map(r => <Notice key={r.approver_email} kind="ok">Emailed {r.approver_email}.</Notice>)}
+          {sendResult?.failed.map(r => <Notice key={r.approver_email} kind="block">Not sent to {r.approver_email}: {r.error}</Notice>)}
           {error && <Notice kind="block">{error}</Notice>}
           <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            {goal && goal.status === 'draft' && !dirty && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void run(() => api.setGoalStatus(goal.id, 'awaiting'))}>Request advisor signature</button>}
-            {goal && goal.status === 'awaiting' && !dirty && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void run(() => api.setGoalStatus(goal.id, 'signed'))}>Mark as signed</button>}
-            {goal && goal.status === 'signed' && !dirty && <span className="tag tag-accent-2" style={{ alignSelf: 'center' }}>Signed · edit the text to start a new version</span>}
-            <button type="submit" className="btn btn-primary" disabled={busy || !dirty || !title.trim() || !text.trim()}>{busy ? 'Saving…' : revising ? `Save as v${goal!.version + 1}` : goal ? 'Save changes' : 'Save goal'}</button>
+            {canSend && <button type="button" className="btn btn-secondary" disabled={busy} onClick={send}>Email advisor for signature</button>}
+            <button type="submit" className="btn btn-primary" disabled={busy || !!open || !dirty || !title.trim() || !text.trim()}>{busy ? 'Saving…' : revising ? `Save as v${goal!.version + 1}` : goal ? 'Save changes' : 'Save goal'}</button>
           </div>
         </form>
       </div>
