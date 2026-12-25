@@ -7,7 +7,13 @@ Built with Vite + React + TypeScript on the front end and Supabase (Postgres + A
 ## Setup
 
 1. **Create a Supabase project** at <https://supabase.com> (free tier is fine).
-2. **Run the schema.** In the Supabase dashboard open *SQL Editor*, paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and run it, then run each file in [`supabase/migrations/`](supabase/migrations/) in date order. Together they create the tables, storage buckets, row-level security policies and the functions the app calls. All are safe to re-run.
+2. **Run the schema.** In the Supabase dashboard open *SQL Editor*, paste the contents of [`supabase/schema.sql`](supabase/schema.sql), and run it. Then run the files in [`supabase/migrations/`](supabase/migrations/) **in this order** (the first three share a date, and file-name order fails on a new database):
+   1. `2026-09-16-photos-and-resources.sql`
+   2. `2026-09-16-friend-profiles-and-shared-expeditions.sql`
+   3. `2026-09-16-social-feed.sql`
+   4. `2026-12-25-access-rules.sql`
+
+   Together they create the tables, storage buckets, row-level security policies and the functions the app calls. The migrations are safe to re-run, but re-run them all, in this order: an older file re-creates its own version of a policy, and the newer files put the corrected one back. `schema.sql` is only for a new database: on one that already has the migrations it stops with "cannot change return type of existing function" and changes nothing.
 3. **Copy the API keys.** *Project Settings → API*: copy the *Project URL* and the *anon public* key.
 4. **Configure the app:**
    ```bash
@@ -49,14 +55,27 @@ In Supabase, *Authentication → URL Configuration* must list the deployed origi
 ## How data is protected
 
 - Every table has row-level security: a signed-in user can read and write only rows where `user_id` is their own id.
+- Policies decide which rows someone may touch; triggers (`2026-12-25-access-rules.sql`) decide which fields they may change. A trip's owner never changes, a member may only accept an invitation and edit their own reflection, a friend request may only be accepted, and entries are checked on the server (no future dates, none before registration, always created as Logged). Triggers are used instead of column grants because older SQL files re-run `grant all … to authenticated`.
 - Friends never read each other's rows directly. `friend_summaries()` aggregates hours server-side and returns only what the friend's sharing toggles allow. Descriptions, validators and contact details are never returned.
 - Friend requests go through `send_friend_request(code)`, so profiles cannot be listed or searched — you need someone's code.
+
+## Tests
+
+The database tests load the real `schema.sql` and migrations into [PGlite](https://pglite.dev) (Postgres compiled to WebAssembly, so no Docker or Supabase project is needed), act as different signed-in users, and check what each may read and change. They never touch the live project.
+
+```bash
+cd tests && npm install && npm test
+```
+
+`tests/db/supabase-stubs.sql` stands in for the parts of Supabase the SQL relies on (`auth.uid()`, the `authenticated` role, the `storage` tables). `tests/db/legacy-holes.test.ts` reproduces the bugs on the old SQL; `tests/db/access-rules.test.ts` checks they are closed.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
 | `supabase/schema.sql` | Database schema, policies and RPC functions |
+| `supabase/migrations/` | Changes since the first schema, run in the order under Setup |
+| `tests/` | Database tests (separate `package.json`) |
 | `src/data.ts` | Award rules: levels, program areas, static copy |
 | `src/derive.ts` | Pure calculations: pace, ladder, time gates, log rules, record-book issues, derived tasks |
 | `src/store.tsx` | Auth session, data loading and the write API |
