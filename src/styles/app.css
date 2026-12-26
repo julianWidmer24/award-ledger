@@ -173,9 +173,75 @@
 .ladder-step.on { --step-border: var(--color-accent); }
 
 @media print {
-  .app-nav, .no-print, .floating-theme { display: none !important; }
+  .app-nav, .no-print, .floating-theme, .tabbar { display: none !important; }
   .app { background: #fff; color: #000; }
   .card { break-inside: avoid; }
+}
+
+/* Printable record book. Fixed paper colours, so it looks the same in dark mode and on paper. */
+.print-doc { display: none; }
+.print-doc.preview {
+  display: block; position: relative; overflow: hidden; background: #fff; color: #1b1814;
+  padding: 48px 56px; border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.print-doc { font-family: var(--font-body); font-size: 10.5pt; line-height: 1.45; --pb-rule: #c9c1b4; --pb-ink-2: #5d564c; --pb-warn: #9a3d12; }
+.print-doc h1 { font-family: var(--font-heading); font-size: 24pt; margin: 0; line-height: 1.1; }
+.print-doc h3 { font-size: 10.5pt; margin: 0; }
+.pb-page + .pb-page { margin-top: 40px; padding-top: 32px; border-top: 1px dashed var(--pb-rule); }
+.pb-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid #1b1814; }
+.pb-kicker { font-size: 9pt; letter-spacing: .08em; text-transform: uppercase; color: var(--pb-ink-2); }
+.pb-applying { display: grid; text-align: right; }
+.pb-h { font-family: var(--font-heading); font-size: 15pt; margin: 22px 0 10px; padding: 4px 10px; background: #1b1814; color: #fff; break-after: avoid; }
+.pb-sub { margin: 16px 0 6px !important; break-after: avoid; }
+.pb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
+.pb-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 24px; margin: 12px 0 8px; }
+.pb-field { display: grid; gap: 2px; min-width: 0; }
+.pb-field.wide { grid-column: 1 / -1; }
+.pb-label { font-size: 8.5pt; color: var(--pb-ink-2); }
+.pb-value { border-bottom: 1px solid var(--pb-rule); padding-bottom: 2px; min-height: 1.45em; overflow-wrap: anywhere; }
+.pb-line { border-bottom: 1px solid var(--pb-rule); height: 1.7em; }
+.pb-field.wide .pb-line { height: 3.4em; background: linear-gradient(transparent calc(50% - 1px), var(--pb-rule) calc(50% - 1px), var(--pb-rule) 50%, transparent 50%); }
+.pb-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pb-goal { margin: 4px 0 8px; }
+.pb-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.pb-goal-title { font-weight: 600; margin: 4px 0 0; }
+.pb-small { font-size: 8.5pt; color: var(--pb-ink-2); margin: 4px 0; }
+.pb-mark { font-size: 8.5pt; font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; display: inline-block; line-height: 1.4; }
+.pb-mark.ok { color: #3c5a1e; border-color: #9fb383; }
+.pb-mark.draft { color: var(--pb-warn); background: #fbece3; }
+.pb-mark.self { color: #6b4e00; background: #fbf3d9; border-style: dashed; }
+.pb-table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 6px 0; }
+.pb-table th { text-align: left; font-weight: 600; background: #ece7df; border: 1px solid var(--pb-rule); padding: 4px 6px; }
+.pb-table td { border: 1px solid var(--pb-rule); padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+.pb-table .r { text-align: right; }
+.pb-table tfoot td { font-weight: 600; background: #f6f3ee; }
+.pb-table tr { break-inside: avoid; }
+.pb-months th, .pb-months td { text-align: center; padding: 2px; }
+.pb-tick { font-weight: 700; }
+.pb-log td:nth-child(4) { width: 34%; }
+.pb-versions { margin-top: 8px; }
+.pb-sign { margin: 18px 0 6px; break-inside: avoid; }
+.pb-statement { margin: 0 0 10px; font-style: italic; }
+.pb-sign-row { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+.pb-sign-row .pb-line { height: 2.6em; }
+.pb-draft-box { margin: 14px 0 0; padding: 10px 14px; border: 2px solid var(--pb-warn); color: var(--pb-warn); border-radius: 6px; font-size: 9.5pt; break-inside: avoid; }
+.pb-draft-box ul { margin: 6px 0 0; padding-left: 18px; color: #1b1814; }
+.pb-watermark { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font: 700 120pt/1 var(--font-heading); color: rgba(154, 61, 18, .07); transform: rotate(-30deg); pointer-events: none; z-index: 0; }
+.pb-footer { margin-top: 24px; }
+.pb-keep { break-inside: avoid; }
+
+@media print {
+  @page { size: letter; margin: 14mm 14mm 16mm; }
+  html, body { background: #fff !important; }
+  /* Totals once, at the end, not repeated at the foot of every page. */
+  .pb-table tfoot { display: table-row-group; }
+  .book-screen > :not(.print-doc) { display: none !important; }
+  .book-screen, .app-main { display: block; padding: 0; margin: 0; max-width: none; }
+  .print-doc, .print-doc.preview { display: block; padding: 0; box-shadow: none; border-radius: 0; overflow: visible; color: #000; }
+  .pb-page + .pb-page { break-before: page; margin-top: 0; padding-top: 0; border-top: 0; }
+  /* Fixed elements repeat on every printed page. */
+  .pb-watermark { position: fixed; top: 40%; }
+  .print-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* Resources */

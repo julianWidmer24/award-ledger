@@ -11,3 +11,4 @@ tsconfig.tsbuildinfo
 supabase/.temp
 supabase/functions/.env
 deno.lock
+tests/.print-out

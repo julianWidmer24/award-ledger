@@ -59,11 +59,14 @@ export const SHARE: [ShareKey, string, string][] = [
   ['week', 'Hours this week', 'Resets Monday'],
   ['activities', 'Activity names', 'e.g. "ED volunteering" — never descriptions or validators'],
   ['goals', 'Written goals', 'Title, statement and whether the advisor has signed'],
-  ['logs', 'Your log', 'Date, activity, area and hours per entry — never what you wrote or who validated'],
+  ['logs', 'Your log', 'Date, area and hours per entry (activity only if names are on) — never what you wrote or who validated'],
 ];
 
-/** Sharing keys added after launch default to on for existing profiles. */
-export const shareOn = (sharing: Partial<Record<ShareKey, boolean>>, key: ShareKey) => sharing[key] ?? (key !== 'activities');
+/** What a missing key means. Matches the SQL (friend_profile, friend_summaries): pace and
+ *  hours are shared unless turned off; activity names, goals and the log only when turned on.
+ *  Existing accounts had goals and log written out explicitly by 2026-12-27-sharing-defaults.sql. */
+export const SHARE_DEFAULT: Record<ShareKey, boolean> = { hours: true, target: true, week: true, activities: false, goals: false, logs: false };
+export const shareOn = (sharing: Partial<Record<ShareKey, boolean>>, key: ShareKey) => sharing[key] ?? SHARE_DEFAULT[key];
 
 export const LOG_RULES = [
   'Hours only count after your program registration date. Nothing retroactive.',
