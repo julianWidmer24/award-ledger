@@ -267,7 +267,8 @@ export function recordBookSections(s: Snapshot, target: Level, t: Timeline): Boo
   const goals = sec('02', 'Written goals', `${signed} of 4 signed by advisor`, signed / 4 * 100, signed === 4 ? 'Complete' : 'In progress', goalIssues);
 
   const areaSections = progress.map((a, i) => {
-    const acts = s.activities.filter(x => x.area === a.key && !x.archived);
+    // Archived activities still count when they have hours.
+    const acts = s.activities.filter(x => x.area === a.key && (!x.archived || s.entries.some(e => e.activity_id === x.id)));
     const entries = s.entries.filter(e => acts.some(x => x.id === e.activity_id));
     const issues: string[] = [];
     if (a.remaining > 0) issues.push(`${a.remaining} h short of the ${a.req} h minimum${a.onPace ? '' : ' · behind pace'}`);
@@ -289,8 +290,9 @@ export function recordBookSections(s: Snapshot, target: Level, t: Timeline): Boo
   const exp = sec('06', 'Expedition', target.expNights ? `${Math.min(expHave, expNeed)} of ${expNeed} consecutive overnights completed` : `${Math.min(expHave, expNeed)} of ${expNeed} days completed`, expHave / expNeed * 100, expMet && !expIssues.length ? 'Complete' : 'In progress', expIssues);
 
   const used = s.activities.filter(a => s.entries.some(e => e.activity_id === a.id));
-  const full = used.filter(a => a.validator_name && a.validator_title && a.validator_contact);
-  const valIssues = used.filter(a => !(a.validator_name && a.validator_title && a.validator_contact)).map(a => `${a.name}: ${a.validator_name ? 'validator is missing a title or contact' : 'no supervisor on file'}`);
+  const hasAll = (a: Activity) => !!(a.validator_name && a.validator_title && (a.validator_contact || a.validator_email));
+  const full = used.filter(hasAll);
+  const valIssues = used.filter(a => !hasAll(a)).map(a => `${a.name}: ${a.validator_name ? 'validator is missing a title or a way to reach them' : 'no supervisor on file'}`);
   const val = sec('07', 'Validator directory', used.length ? `${full.length} of ${used.length} with name, title and contact` : 'No activities with hours yet', used.length ? full.length / used.length * 100 : 0, valIssues.length ? 'Blocked' : used.length ? 'Complete' : 'Pending', valIssues);
 
   const others = [reg, goals, ...areaSections, exp, val];

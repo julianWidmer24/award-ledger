@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import type { ScreenProps } from '../App';
 import { levelById } from '../data';
 import { areaProgress, expeditionCredit, recordBookSections, timeline } from '../derive';
-import { useSnapshot } from '../store';
+import { bookModel } from '../book';
+import { useSnapshot, useStore } from '../store';
 import { Bar } from '../components/ui';
+import { PrintBook } from '../components/PrintBook';
 
 export function RecordBook({ go }: ScreenProps) {
   const s = useSnapshot();
@@ -12,17 +15,23 @@ export function RecordBook({ go }: ScreenProps) {
   const issueCount = sections.reduce((n, x) => n + x.issues.length, 0);
   const totals = areaProgress(s, target, t);
   const credit = expeditionCredit(s);
+  const email = useStore().session?.user.email ?? null;
+  const book = bookModel(s, target, t, email);
+  const [preview, setPreview] = useState(false);
+  // Archived activities stay listed while they hold hours: the record book still needs their validator.
+  const listed = s.activities.filter(a => !a.archived || s.entries.some(e => e.activity_id === a.id));
 
   return (
-    <section className="screen" aria-label="Record book export">
+    <section className="screen book-screen" aria-label="Record book export">
       <div className="head">
         <div>
           <h6 className="eyebrow">Record book</h6>
           <h1 style={{ margin: 0 }}>{target.name} submission</h1>
-          <p className="text-muted lede">Preview of the structured record book as it will be exported. Change the level on the dashboard to check a different submission.</p>
+          <p className="text-muted lede">Checks every section of the record book, then prints it in the order of the official Participant Record Book. Change the level on the dashboard to check a different submission.</p>
         </div>
         <div className="row no-print">
-          <button className="btn btn-secondary" onClick={() => window.print()}>Preview draft PDF</button>
+          <button className="btn btn-secondary" onClick={() => setPreview(v => !v)} aria-expanded={preview}>{preview ? 'Hide print view' : 'Show print view'}</button>
+          {issueCount > 0 && <button className="btn btn-secondary" onClick={() => window.print()} title="Prints with a DRAFT mark and the list of open items">Print draft</button>}
           <button className="btn btn-primary" disabled={issueCount > 0} onClick={() => window.print()} title={issueCount ? 'Resolve the listed items first' : 'Print or save as PDF'}>Export record book</button>
         </div>
       </div>
@@ -64,20 +73,25 @@ export function RecordBook({ go }: ScreenProps) {
           </div>
           <div className="card pad no-print">
             <div className="card-kicker">Validators on file</div>
-            {s.activities.filter(a => !a.archived).length === 0 ? <p className="card-body plain">No activities yet.</p> : (
+            {listed.length === 0 ? <p className="card-body plain">No activities yet.</p> : (
               <div style={{ display: 'grid', gap: 6, fontSize: 13.5 }}>
-                {s.activities.filter(a => !a.archived).map(a => (
+                {listed.map(a => {
+                  const full = !!(a.validator_title && (a.validator_contact || a.validator_email));
+                  return (
                   <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, borderBottom: '1px solid var(--color-divider)', padding: '6px 0' }}>
-                    <span style={{ minWidth: 0 }}>{a.name}</span>
-                    <span className={`tag ${a.validator_name && a.validator_title && a.validator_contact ? 'tag-accent-2' : 'tag-accent'}`} style={{ flex: 'none' }}>{a.validator_name ? (a.validator_title && a.validator_contact ? 'Complete' : 'Partial') : 'Missing'}</span>
+                    <span style={{ minWidth: 0 }}>{a.name}{a.archived && <span className="muted"> (archived)</span>}</span>
+                    <span className={`tag ${a.validator_name && full ? 'tag-accent-2' : 'tag-accent'}`} style={{ flex: 'none' }}>{a.validator_name ? (full ? 'Complete' : 'Partial') : 'Missing'}</span>
                   </div>
-                ))}
+                  );
+                })}
                 <button className="link-btn small" onClick={() => go('settings')} style={{ justifySelf: 'start', marginTop: 4 }}>Edit validators in Settings →</button>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      <PrintBook m={book} preview={preview} />
     </section>
   );
 }
