@@ -312,7 +312,7 @@ export function gettingStarted(s: Snapshot, friendCount: number): StartItem[] {
     { id: 'goal', label: 'Write a goal for one program area', done: s.goals.some(g => g.text.trim()), screen: 'goals', why: 'The award asks for a written goal per area, dated before the hours start.' },
     { id: 'entry', label: 'Log your first session', done: s.entries.length > 0, screen: 'log', why: 'Four taps: area, activity, duration, save. The rules are checked as you go.' },
     { id: 'exp', label: 'Plan your expedition', done: s.expeditions.length > 0, screen: 'exp', why: 'Even a rough date range lets the dashboard show whether it meets your level.' },
-    { id: 'friend', label: 'Add a friend', done: friendCount > 0, screen: 'friends', why: 'Friends see your pace, you see theirs. Nothing else is shared.' },
+    { id: 'friend', label: 'Add a friend', done: friendCount > 0, screen: 'friends', why: 'Friends see your hours and pace, you see theirs. Goals, your log and activity names stay private unless you turn them on.' },
     { id: 'resource', label: 'Save a document or link', done: s.resources.length > 0, screen: 'resources', why: 'Validator forms, permits, syllabi — keep them where the record book will need them.' },
   ];
 }

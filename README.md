@@ -14,6 +14,7 @@ Built with Vite + React + TypeScript on the front end and Supabase (Postgres + A
    4. `2026-12-25-access-rules.sql`
    5. `2026-12-26-1-approval-statuses.sql` (on its own: Postgres can't use a new status value in the same run that adds it)
    6. `2026-12-26-2-approvals.sql`
+   7. `2026-12-27-sharing-defaults.sql`
 
    Together they create the tables, storage buckets, row-level security policies and the functions the app calls. The migrations are safe to re-run, but re-run them all, in this order: an older file re-creates its own version of a policy, and the newer files put the corrected one back. `schema.sql` is only for a new database: on one that already has the migrations it stops with "cannot change return type of existing function" and changes nothing.
 3. **Copy the API keys.** *Project Settings → API*: copy the *Project URL* and the *anon public* key.
@@ -87,7 +88,7 @@ The function sends through [Resend](https://resend.com) (`supabase/functions/_sh
 - **Log** sessions against activities with named validators; rules (paid work, private businesses, pre-registration dates) are checked before saving. Entries move Logged → Sent → Validated (or Returned), with validators approving by email.
 - **Dashboard** with rings / ledger / pace views, level ladder, time gate, deadline, derived to-dos, and a getting-started checklist for new accounts.
 - **Goals** per program area with versions and advisor sign-off; **Expeditions** with itineraries, shared planning with friends (invites, members, per-person reflections); **Record book** checks with real blockers and a printable record book laid out like the official Participant Record Book (see below); **Resources** (official Congressional Award documents, private uploads, saved links).
-- **Friends**: friend codes, profiles that show shared goals and logs (each with a sharing toggle), and a feed — posts with photos/videos attached to sessions or expeditions, kudos and comments. Media lives in a private bucket readable only by the poster's friends via signed URLs.
+- **Friends**: friend codes, profiles that show hours and pace, plus goals and the log for those who turn them on (each with a sharing toggle; goals, log and activity names start off), and a feed — posts with photos/videos attached to sessions or expeditions, kudos and comments. Media lives in a private bucket readable only by the poster's friends via signed URLs.
 - Profile photos, password reset, a welcome tour, and a phone layout with a bottom tab bar.
 
 ## The printed record book
@@ -103,7 +104,7 @@ The function sends through [Resend](https://resend.com) (`supabase/functions/_sh
 
 - Every table has row-level security: a signed-in user can read and write only rows where `user_id` is their own id.
 - Policies decide which rows someone may touch; triggers (`2026-12-25-access-rules.sql`) decide which fields they may change. A trip's owner never changes, a member may only accept an invitation and edit their own reflection, a friend request may only be accepted, and entries are checked on the server (no future dates, none before registration, always created as Logged). Triggers are used instead of column grants because older SQL files re-run `grant all … to authenticated`.
-- Friends never read each other's rows directly. `friend_summaries()` aggregates hours server-side and returns only what the friend's sharing toggles allow. Descriptions, validators and contact details are never returned.
+- Friends never read each other's rows directly. `friend_summaries()` aggregates hours server-side and returns only what the friend's sharing toggles allow; `friend_profile()` does the same for goals and the log, and leaves activity names out of the log unless they are shared. A missing toggle means on for hours, target and this week, and off for activity names, goals and the log (`SHARE_DEFAULT` in `src/data.ts` mirrors the SQL). Descriptions, validators and contact details are never returned.
 - Friend requests go through `send_friend_request(code)`, so profiles cannot be listed or searched — you need someone's code.
 
 ## Tests
@@ -114,7 +115,7 @@ The database tests load the real `schema.sql` and migrations into [PGlite](https
 cd tests && npm install && npm test
 ```
 
-`tests/db/supabase-stubs.sql` stands in for the parts of Supabase the SQL relies on (`auth.uid()`, the `anon` / `authenticated` / `service_role` roles and their default grants, the `storage` tables). `tests/db/legacy-holes.test.ts` reproduces the bugs on the old SQL; `tests/db/access-rules.test.ts` checks they are closed; `tests/db/approvals.test.ts` walks through the approval flow; `tests/functions/` checks the approval email.
+`tests/db/supabase-stubs.sql` stands in for the parts of Supabase the SQL relies on (`auth.uid()`, the `anon` / `authenticated` / `service_role` roles and their default grants, the `storage` tables). `tests/db/legacy-holes.test.ts` reproduces the bugs on the old SQL; `tests/db/access-rules.test.ts` checks they are closed; `tests/db/approvals.test.ts` walks through the approval flow; `tests/db/sharing.test.ts` checks sharing defaults, that existing accounts keep what they share, and hidden activity names; `tests/functions/` checks the approval email.
 
 `tests/book/` checks the record book contents against a complete and an incomplete made-up participant (`tests/print/fixtures.ts`). To see them printed, run `tests/print/print.sh`: it builds a page with both and prints them to `tests/.print-out/complete.pdf` and `incomplete.pdf` with headless Chrome. No account or database is involved.
 

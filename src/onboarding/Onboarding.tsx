@@ -223,7 +223,7 @@ function FriendsStep({ code, friendCount }: { code: string; friendCount: number 
   const { busy, error, run } = useAsync();
   return (
     <Panel kicker="Friends" title="Working on it together">
-      <p className="text-muted" style={{ maxWidth: '60ch' }}>Friends see your hours per area, your target level and whether you're on pace — and you see theirs. Descriptions, validators and contact details are never shared, and there's no leaderboard. You control what's visible on the Friends page.</p>
+      <p className="text-muted" style={{ maxWidth: '60ch' }}>Friends see your hours per area, this week's hours, your target level and whether you're on pace — and you see theirs. Your written goals, your log and activity names stay private unless you turn them on. Descriptions, validators and contact details are never shared, and there's no leaderboard. Change any of this on the Friends page.</p>
       <div className="friend-code-card">
         <div>
           <div className="label-sm">Your friend code</div>

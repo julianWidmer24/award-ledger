@@ -188,10 +188,11 @@ export interface FriendProfile {
   avatar_url: string | null;
   registered_on: string | null;
   target_level: LevelId | null;
-  shares: { goals: boolean; logs: boolean; hours: boolean; target: boolean };
+  shares: { goals: boolean; logs: boolean; hours: boolean; target: boolean; activities?: boolean };
   hours: Partial<Record<AreaKey, number>> | null;
   goals: { area: GoalArea; title: string; text: string; status: GoalStatus; version: number; dated: string }[] | null;
-  entries: { id: string; date: string; hours: number; status: EntryStatus; activity: string; area: AreaKey }[] | null;
+  /** activity is null when the friend keeps activity names private. */
+  entries: { id: string; date: string; hours: number; status: EntryStatus; activity: string | null; area: AreaKey }[] | null;
 }
 
 export interface PostMedia { id: string; path: string; kind: 'image' | 'video'; mime: string | null }

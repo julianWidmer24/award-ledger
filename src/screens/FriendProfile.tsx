@@ -7,7 +7,7 @@ import { Avatar, Bar, Notice, ringColor } from '../components/ui';
 import { errorMessage } from '../lib/supabase';
 import type { FriendProfile } from '../types';
 
-/** A friend's shared view: target and hours, written goals, and their log — never descriptions or validators. */
+/** A friend's shared view: target and hours, plus written goals and their log if shared (activity names only if those are shared too) — never descriptions or validators. */
 export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: string }) {
   const { api, social } = useStore();
   const [fp, setFp] = useState<FriendProfile | null>(null);
@@ -99,7 +99,7 @@ export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: 
                       return (
                         <tr key={e.id}>
                           <td className="nowrap num">{d ? fmtDayMonth(d) : e.date}</td>
-                          <td>{e.activity}<div className="small muted">{areaByKey(e.area).label}</div></td>
+                          <td>{e.activity ?? <span className="muted">{areaByKey(e.area).name}</span>}{e.activity && <div className="small muted">{areaByKey(e.area).label}</div>}</td>
                           <td className="num" style={{ textAlign: 'right' }}>{e.hours}</td>
                           <td><span className={`tag ${cls}`}>{label}</span></td>
                         </tr>
