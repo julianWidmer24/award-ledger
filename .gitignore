@@ -12,3 +12,5 @@ supabase/.temp
 supabase/functions/.env
 deno.lock
 tests/.print-out
+
+.DS_Store
