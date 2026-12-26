@@ -1,12 +1,13 @@
-import { Fragment, useState, type CSSProperties } from 'react';
+import { Fragment, useRef, useState, type CSSProperties } from 'react';
 import type { ScreenProps } from '../App';
-import { ENTRY_STATUS, areaByKey, levelById, type DashboardLayout } from '../data';
+import { ENTRY_STATUS, areaByKey, levelById, type DashboardLayout, type LevelId } from '../data';
 import { activityById, areaProgress, expeditionSummary, gate, ladder, openRequestFor, RING_CIRCUMFERENCE, sendableEntries, tasks, timeline, type AreaProgress } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate } from '../lib/dates';
 import { usePref, useSnapshot, useStore } from '../store';
 import { Bar, CheckIcon, Notice, paceColor, ringColor, useAsync, useCountUp, useMounted } from '../components/ui';
 import { GettingStarted } from '../components/GettingStarted';
 import { ApprovalRequests, EntryApproval, EntryEditor, SendPanel } from '../components/Approvals';
+import { Requests } from './Friends';
 
 const LAYOUTS: [DashboardLayout, string][] = [['rings', 'Rings'], ['ledger', 'Ledger'], ['pace', 'Pace']];
 
@@ -28,6 +29,24 @@ export function Dashboard({ go }: ScreenProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const recent = showAll ? s.entries : s.entries.slice(0, 7);
+  const sendRef = useRef<HTMLDivElement>(null);
+  // The "Send entries for validation" to-do opens the send panel here instead of navigating.
+  const startSend = () => {
+    setSending(true);
+    requestAnimationFrame(() => sendRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+  // A level card changes the target at once; the previous one stays one click away.
+  const [levelUndo, setLevelUndo] = useState<{ from: LevelId; to: LevelId } | null>(null);
+  const pickLevel = (id: LevelId) => {
+    const from = s.profile.target_level as LevelId;
+    if (id === from) return;
+    void run(async () => { await api.updateProfile({ target_level: id }); setLevelUndo({ from, to: id }); });
+  };
+  const undoLevel = () => {
+    if (!levelUndo) return;
+    const { from } = levelUndo;
+    void run(async () => { await api.updateProfile({ target_level: from }); setLevelUndo(null); });
+  };
 
   return (
     <section className="screen" aria-label="Dashboard">
@@ -51,11 +70,13 @@ export function Dashboard({ go }: ScreenProps) {
         </div>
       </div>
 
+      {social.requests.length > 0 && <Requests />}
+
       <GettingStarted snapshot={s} friendCount={social.friends.length} go={go} />
 
       <div className="ladder">
         {steps.map(lv => (
-          <button key={lv.id} className="ladder-step" onClick={() => void run(() => api.updateProfile({ target_level: lv.id }))} aria-pressed={lv.isTarget} disabled={busy}
+          <button key={lv.id} className="ladder-step" onClick={() => pickLevel(lv.id)} aria-pressed={lv.isTarget} disabled={busy}
             style={{ '--step-border': lv.isTarget ? 'var(--color-accent)' : 'transparent', '--step-bg': lv.earned ? 'var(--color-accent-2-100)' : 'var(--color-surface)' } as CSSProperties}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
               <span style={{ fontFamily: 'var(--font-heading)', fontSize: 15, lineHeight: 1.2 }}>{lv.short}</span>
@@ -67,6 +88,13 @@ export function Dashboard({ go }: ScreenProps) {
           </button>
         ))}
       </div>
+      {levelUndo && levelUndo.to === s.profile.target_level && (
+        <Notice kind="ok">
+          Target changed from {levelById(levelUndo.from).name} to {levelById(levelUndo.to).name}.{' '}
+          <button className="link-btn" disabled={busy} onClick={undoLevel}>Undo</button>{' · '}
+          <button className="link-btn" onClick={() => setLevelUndo(null)}>Dismiss</button>
+        </Notice>
+      )}
       {error && <Notice kind="block">{error}</Notice>}
 
       {layout === 'rings' && <Rings areas={areas} />}
@@ -110,14 +138,14 @@ export function Dashboard({ go }: ScreenProps) {
         ) : (
           <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
             {todo.map(task => (
-              <button key={task.id} className={`task${task.urgent ? ' today' : ''}`} onClick={() => go(task.screen)} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', gridTemplateColumns: '1fr auto' }}>
+              <button key={task.id} className={`task${task.urgent ? ' today' : ''}`} onClick={() => task.id === 'send' ? startSend() : go(task.screen)} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', gridTemplateColumns: '1fr auto' }}>
                 <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
                   <span style={{ fontSize: 14.5, fontWeight: 600 }}>{task.title}</span>
                   <span className="muted" style={{ fontSize: 12.5 }}>{task.sub}</span>
                 </span>
                 <span className="nowrap" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {task.urgent && <span className="tag tag-accent" style={{ fontWeight: 600 }}>Now</span>}
-                  <span className="text-muted small">{SCREEN_NAMES[task.screen]} →</span>
+                  <span className="text-muted small">{task.id === 'send' ? 'Start' : SCREEN_NAMES[task.screen]} →</span>
                 </span>
               </button>
             ))}
@@ -133,7 +161,7 @@ export function Dashboard({ go }: ScreenProps) {
             {sendable.length > 0 && !sending && <button className="btn btn-secondary" disabled={busy} onClick={() => setSending(true)} style={{ padding: '4px 12px', fontSize: 13 }}>Send {sendable.length} for validation</button>}
           </span>
         </div>
-        <div className="stack" style={{ marginBottom: 'var(--space-3)' }}>
+        <div ref={sendRef} className="stack" style={{ marginBottom: 'var(--space-3)', scrollMarginTop: 80 }}>
           {sending && <SendPanel s={s} onClose={() => setSending(false)} />}
           <ApprovalRequests s={s} />
         </div>

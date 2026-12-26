@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Screen } from './data';
 import { isConfigured } from './lib/supabase';
+import { confirmLeave } from './lib/leaveGuard';
 import { StoreProvider, usePref, useStore } from './store';
 import { Avatar, Logo, MoonIcon, SunIcon } from './components/ui';
 import { AuthScreen } from './auth/AuthScreen';
@@ -25,23 +26,41 @@ const SCREENS: Screen[] = [...NAV.map(n => n[0]), 'settings', 'friend'];
 
 interface Route { screen: Screen; param?: string }
 
+const hashFor = (s: Screen, param?: string) => (s === 'dash' ? '' : `/${s}${param ? '/' + param : ''}`);
+const sameRoute = (a: Route, b: Route) => a.screen === b.screen && (a.param ?? '') === (b.param ?? '');
+
 const routeFromHash = (): Route => {
   const [h, param] = window.location.hash.replace(/^#\/?/, '').split('/');
   const screen = h as Screen;
   return SCREENS.includes(screen) ? { screen, param } : { screen: 'dash' };
 };
 
-/** Current screen (+ optional id), mirrored in the URL hash so reloads and back/forward work. */
+/** Current screen (+ optional id), mirrored in the URL hash so reloads and back/forward work.
+ *  Leaving a screen with unsaved work asks first (lib/leaveGuard). */
 function useScreen(): [Route, (s: Screen, param?: string) => void] {
   const [route, setRoute] = useState<Route>(routeFromHash);
+  const current = useRef(route);
+  const show = (r: Route) => { current.current = r; setRoute(r); };
   useEffect(() => {
-    const onHash = () => setRoute(routeFromHash());
+    const onHash = () => {
+      const next = routeFromHash();
+      if (sameRoute(next, current.current)) return;  // our own go(), or no real change
+      if (!confirmLeave()) {
+        // Back/forward or an edited URL: stay put and put the address back.
+        const { screen, param } = current.current;
+        history.replaceState(history.state, '', '#' + hashFor(screen, param));
+        return;
+      }
+      show(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const go = useCallback((s: Screen, param?: string) => {
-    window.location.hash = s === 'dash' ? '' : `/${s}${param ? '/' + param : ''}`;
-    setRoute({ screen: s, param });
+    const next = { screen: s, param };
+    if (!sameRoute(next, current.current) && !confirmLeave()) return;
+    show(next);
+    window.location.hash = hashFor(s, param);
     window.scrollTo({ top: 0 });
   }, []);
   return [route, go];

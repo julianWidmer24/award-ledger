@@ -92,7 +92,8 @@ function AddFriend() {
   );
 }
 
-function Requests() {
+/** Incoming friend requests with Accept / Decline. Also shown on the dashboard. */
+export function Requests() {
   const { api, social } = useStore();
   const { busy, error, run } = useAsync();
   return (
