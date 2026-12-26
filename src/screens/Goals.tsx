@@ -4,6 +4,7 @@ import { GOAL_AREAS, GOAL_STATUS, type GoalArea } from '../data';
 import { decisionFor, isSelfReported, openRequestFor } from '../derive';
 import { fmtDate, fmtISO } from '../lib/dates';
 import { isEmail } from '../lib/email';
+import { confirmLeave, useLeaveGuard } from '../lib/leaveGuard';
 import { useSnapshot, useStore } from '../store';
 import type { SendResult } from '../types';
 import { Field, Notice, useAsync } from '../components/ui';
@@ -35,6 +36,9 @@ export function Goals(_: ScreenProps) {
   const [statusLabel, tagClass] = !goal ? ['Not written', 'tag-neutral'] : selfSigned ? ['Signed · self-reported', 'tag-neutral'] : GOAL_STATUS[goal.status];
   const canSend = !!goal && !dirty && !open && goal.status !== 'signed' && !!goal.text.trim() && !!goal.title.trim();
   const needEmail = !s.profile.advisor_email;
+  // Unsaved title/text (and any revision note with it) is lost on leaving: ask first.
+  useLeaveGuard(dirty, `Discard your unsaved changes to the ${meta.name} goal?`);
+  const pickArea = (a: GoalArea) => { if (a !== area && confirmLeave()) setArea(a); };
 
   const send = () => {
     if (!goal) return;
@@ -58,7 +62,7 @@ export function Goals(_: ScreenProps) {
             const gl = s.goals.find(x => x.area === g.key);
             const [st, cls] = !gl ? ['Not written', 'tag-neutral'] : isSelfReported(gl) ? ['Signed · self-reported', 'tag-neutral'] : GOAL_STATUS[gl.status];
             return (
-              <button key={g.key} className={`card goal-item${g.key === area ? ' on' : ''}`} aria-pressed={g.key === area} onClick={() => setArea(g.key)}>
+              <button key={g.key} className={`card goal-item${g.key === area ? ' on' : ''}`} aria-pressed={g.key === area} onClick={() => pickArea(g.key)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span className="card-kicker">{g.name}</span><span className={`tag ${cls}`}>{st}</span></div>
                 <div className="clamp-2" style={{ fontSize: 14, lineHeight: 1.4 }}>{gl?.text || <span className="muted">{g.hint}</span>}</div>
                 {gl && <div className="card-meta">v{gl.version} · {fmtISO(gl.dated)}</div>}
@@ -77,7 +81,7 @@ export function Goals(_: ScreenProps) {
             <textarea className="input" rows={5} value={text} onChange={e => setText(e.target.value)} required readOnly={!!open} placeholder={`e.g. ${placeholders[area]}`} style={{ borderRadius: 'var(--radius-md)', fontSize: 15, lineHeight: 1.5, minHeight: 130 }} />
           </Field>
           {revising && (
-            <Field label="What changed?" hint="Kept in the revision history so your advisor sees why v${goal.version + 1} differs.">
+            <Field label="What changed?" hint={`Kept in the revision history so your advisor sees why v${goal.version + 1} differs.`}>
               <input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="Raised weekly target from 2 h to 4 h after falling behind pace" />
             </Field>
           )}
