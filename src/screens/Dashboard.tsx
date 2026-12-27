@@ -1,24 +1,27 @@
 import { Fragment, useRef, useState, type CSSProperties } from 'react';
 import type { ScreenProps } from '../App';
-import { ENTRY_STATUS, areaByKey, levelById, type DashboardLayout, type LevelId } from '../data';
-import { activityById, areaProgress, expeditionSummary, gate, ladder, openRequestFor, RING_CIRCUMFERENCE, sendableEntries, tasks, timeline, type AreaProgress } from '../derive';
+import { ENTRY_STATUS, areaByKey, levelById, type LevelId } from '../data';
+import { activityById, expeditionSummary, gate, hoursByArea, ladder, openRequestFor, sendableEntries, tasks, timeline } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate } from '../lib/dates';
-import { usePref, useSnapshot, useStore } from '../store';
-import { Bar, CheckIcon, Notice, paceColor, ringColor, useAsync, useCountUp, useMounted } from '../components/ui';
+import { useSnapshot, useStore } from '../store';
+import { Bar, CheckIcon, Notice, useAsync, useCountUp } from '../components/ui';
+import { headline, jars, levelCard, pillText, sceneLabel } from '../homeModel';
+import { Scene } from '../home/Scene';
+import { useViewport } from '../frame/Frame';
 import { GettingStarted } from '../components/GettingStarted';
 import { ApprovalRequests, EntryApproval, EntryEditor, SendPanel } from '../components/Approvals';
 import { Requests } from './Friends';
 
-const LAYOUTS: [DashboardLayout, string][] = [['rings', 'Rings'], ['ledger', 'Ledger'], ['pace', 'Pace']];
-
 export function Dashboard({ go }: ScreenProps) {
   const s = useSnapshot();
   const { api, social } = useStore();
-  const [layout, setLayout] = usePref<DashboardLayout>('layout', 'rings');
+  const viewport = useViewport();
   const { busy, error, run } = useAsync();
   const target = levelById(s.profile.target_level);
   const t = timeline(s.profile);
-  const areas = areaProgress(s, target, t);
+  const jarList = jars(s, target, t);
+  const card = levelCard(s, target, t);
+  const head = headline(hoursByArea(s), target);
   const steps = ladder(s, t);
   const g = gate(target, t);
   const exp = expeditionSummary(s, target);
@@ -58,25 +61,9 @@ export function Dashboard({ go }: ScreenProps) {
 
   return (
     <section className="screen" aria-label="Dashboard">
-      <div className="head">
-        <div>
-          <h6 className="eyebrow">Target level</h6>
-          <h1 style={{ margin: 0, fontSize: 46 }}>{target.name}</h1>
-          <p className="text-muted lede" style={{ maxWidth: 'none' }}>
-            {target.vps} · {target.pd} · {target.pf} hours · {target.expText} · {target.months ? `${target.months} months minimum` : 'no minimum time'} · registered {fmtDate(t.registered)}
-          </p>
-        </div>
-        <div className="row">
-          <span className="text-muted small">Indicator style</span>
-          <div className="seg" role="radiogroup" aria-label="Indicator style">
-            {LAYOUTS.map(([key, label]) => (
-              <label key={key} className="seg-opt" style={{ position: 'relative' }}>
-                <input type="radio" name="layout" checked={layout === key} onChange={() => setLayout(key)} />{label}
-              </label>
-            ))}
-          </div>
-        </div>
-      </div>
+      <Scene layout={viewport === 'phone' ? 'phone' : 'web'} headline={head.text} pill={pillText(target, card.earned)}
+        level={target.id} levelName={target.name} jars={jarList} card={card} label={sceneLabel(jarList)}
+        hasDeadline={!!t.deadline} empty={s.entries.length === 0} onSettings={() => go('settings')} onLog={() => go('log')} />
 
       {social.requests.length > 0 && <Requests />}
 
@@ -104,10 +91,6 @@ export function Dashboard({ go }: ScreenProps) {
         </Notice>
       )}
       {error && <Notice kind="block">{error}</Notice>}
-
-      {layout === 'rings' && <Rings areas={areas} />}
-      {layout === 'ledger' && <Ledger areas={areas} timePct={t.timePct} />}
-      {layout === 'pace' && <Pace areas={areas} />}
 
       <div className="grid-auto wide">
         <div className="card pad">
@@ -218,78 +201,4 @@ const SCREEN_NAMES = { dash: 'Dashboard', log: 'Log', goals: 'Goals', exp: 'Expe
 function CountUp({ value, decimals = 0, className, style }: { value: number; decimals?: number; className?: string; style?: CSSProperties }) {
   const shown = useCountUp(value, decimals);
   return <span className={className} style={style}>{shown}</span>;
-}
-
-function Rings({ areas }: { areas: AreaProgress[] }) {
-  const mounted = useMounted();
-  return (
-    <div className="grid-auto">
-      {areas.map(a => (
-        <div key={a.key} className="card pad" style={{ gap: 'var(--space-3)' }}>
-          <div className="card-kicker">{a.name}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
-            <div className="ring">
-              <svg viewBox="0 0 100 100" width="132" height="132" aria-hidden="true">
-                <circle cx="50" cy="50" r="42" fill="none" stroke="var(--color-neutral-300)" strokeWidth="9" />
-                <circle className="ring-anim" cx="50" cy="50" r="42" fill="none" stroke={ringColor(a.onPace)} strokeWidth="9" strokeLinecap="round" strokeDasharray={`${((mounted ? a.pct : 0) * RING_CIRCUMFERENCE).toFixed(1)} ${RING_CIRCUMFERENCE}`} transform="rotate(-90 50 50)" />
-              </svg>
-              <div className="ring-label">
-                <CountUp className="big" style={{ fontSize: 34 }} value={a.done} decimals={Number.isInteger(a.done) ? 0 : 1} />
-                <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>of {a.req} h</div>
-              </div>
-            </div>
-            <div style={{ display: 'grid', gap: 10, minWidth: 0 }}>
-              <div><div className="big" style={{ fontSize: 22 }}><CountUp value={a.remaining} decimals={Number.isInteger(a.remaining) ? 0 : 1} /> h</div><div className="small muted">remaining</div></div>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 12.5, lineHeight: 1.35 }}>
-                <span style={{ width: 9, height: 9, borderRadius: '50%', background: paceColor(a.onPace), flex: 'none', marginTop: 4 }} />
-                <span><strong style={{ fontWeight: 600, color: paceColor(a.onPace) }}>{a.paceLabel}</strong><br /><span className="muted">{a.paceDetail}</span></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Ledger({ areas, timePct }: { areas: AreaProgress[]; timePct: number }) {
-  return (
-    <div className="card" style={{ padding: 'var(--space-2) var(--space-4)', gap: 0 }}>
-      {areas.map(a => (
-        <div key={a.key} className="ledger-row">
-          <div style={{ fontFamily: 'var(--font-heading)', fontSize: 17 }}>{a.name}</div>
-          <div className="num"><span className="big" style={{ fontSize: 36 }}>{a.done}</span><span className="muted" style={{ fontSize: 13 }}> / {a.req}</span></div>
-          <Bar value={a.pct * 100} color={ringColor(a.onPace)} thick><div className="time-marker" style={{ left: `${timePct}%` }} title="Time elapsed" /></Bar>
-          <div className="num" style={{ textAlign: 'right' }}><div className="big" style={{ fontSize: 20 }}>{a.remaining} h</div><div className="muted" style={{ fontSize: 11 }}>remaining</div></div>
-          <div className="pace" style={{ fontSize: 12.5, lineHeight: 1.35 }}><strong style={{ fontWeight: 600, color: paceColor(a.onPace) }}>{a.paceLabel}</strong><br /><span className="muted">{a.paceDetail}</span></div>
-        </div>
-      ))}
-      <div className="muted" style={{ display: 'flex', gap: 16, padding: 'var(--space-2) 0', fontSize: 11 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ width: 2, height: 10, background: 'var(--color-text)', opacity: 0.6, display: 'inline-block' }} />Time elapsed toward deadline ({timePct}%)</span>
-      </div>
-    </div>
-  );
-}
-
-function Pace({ areas }: { areas: AreaProgress[] }) {
-  return (
-    <div className="grid-auto">
-      {areas.map(a => (
-        <div key={a.key} className="card pad" style={{ gap: 'var(--space-3)', background: a.onPace ? 'var(--color-surface)' : 'var(--color-accent-100)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}><div className="card-kicker">{a.name}</div><span className="small" style={{ fontWeight: 600, color: paceColor(a.onPace) }}>{a.paceLabel}</span></div>
-          <div className="stat"><span className="big" style={{ fontSize: 44 }}>{a.done}</span><span className="muted">/ {a.req} h</span></div>
-          <div className="small muted" style={{ display: 'grid', gap: 6 }}>
-            <PaceRow label="Logging" value={`${a.pace.toFixed(1)} h/wk`} />
-            <PaceRow label="Needed by deadline" value={`${a.need.toFixed(1)} h/wk`} />
-            <PaceRow label="At current pace, done" value={a.eta} color={paceColor(a.onPace)} />
-          </div>
-          <Bar value={a.pct * 100} color={ringColor(a.onPace)} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function PaceRow({ label, value, color = 'var(--color-text)' }: { label: string; value: string; color?: string }) {
-  return <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ flex: 1 }}>{label}</span><strong className="nowrap" style={{ color, fontWeight: 600 }}>{value}</strong></div>;
 }

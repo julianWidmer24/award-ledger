@@ -7,3 +7,8 @@ import '../../src/styles/motion.css';
 import { App } from '../../src/App';
 
 createRoot(document.getElementById('root')!).render(<App />);
+
+// ?click=<css selector>[,<css selector>…] presses those buttons once the page has drawn,
+// to photograph opened states (the level card, pace details).
+const clicks = new URLSearchParams(location.search).get('click');
+if (clicks) setTimeout(() => clicks.split(',').forEach(sel => document.querySelectorAll<HTMLElement>(sel).forEach(el => el.click())), 600);
