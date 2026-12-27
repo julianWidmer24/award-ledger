@@ -2,6 +2,7 @@ import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import type { ScreenProps } from '../App';
 import { OFFICIAL_RESOURCES, RESOURCE_CATEGORIES, type ResourceCategory } from '../data';
 import { formatBytes } from '../lib/image';
+import { normalizeUrl } from '../lib/url';
 import { timeAgo } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
 import { Field, Notice, useAsync } from '../components/ui';
@@ -128,10 +129,11 @@ function LinkCard({ onDone }: { onDone: () => void }) {
   const [url, setUrl] = useState('');
   const [notes, setNotes] = useState('');
   const [category, setCategory] = useState<ResourceCategory>('project');
-  const { busy, error, run } = useAsync();
+  const { busy, error, run, setError } = useAsync();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const href = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
+    const href = normalizeUrl(url);
+    if (!href) { setError(`"${url.trim()}" doesn't look like a web address. Try something like recreation.gov/permits.`); return; }
     void run(async () => { await api.addLink({ title: title.trim(), url: href, category, notes: notes.trim() || undefined }); onDone(); });
   };
   return (

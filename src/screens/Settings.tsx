@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { ScreenProps } from '../App';
-import { AREAS, LEVELS } from '../data';
+import { AREAS, LEVELS, areaByKey } from '../data';
+import { dateProblems } from '../derive';
 import { toISODate } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
 import { supabase } from '../lib/supabase';
@@ -19,6 +20,10 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState<Activity | 'new' | null>(null);
   const acts = useAsync();
+  // Same date rules as onboarding. Dates saved before these rules only get a note, so the rest can still be saved.
+  const dateProblem = dateProblems(form.birthday, form.registered_on)[0];
+  const datesChanged = form.birthday !== (p.birthday ?? '') || form.registered_on !== (p.registered_on ?? '');
+  const archived = s.activities.filter(a => a.archived);
   const hoursFor = (id: string) => Math.round(s.entries.filter(e => e.activity_id === id).reduce((n, e) => n + Number(e.hours), 0) * 10) / 10;
 
   return (
@@ -58,7 +63,7 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
                     <div key={a.id} className="card" style={{ background: 'var(--color-bg)', padding: 'var(--space-4)' }}>
                       <ActivityForm initial={draftFrom(a)} lockArea onCancel={() => setEditing(null)} onSubmit={async d => { await api.updateActivity(a.id, cleanDraft(d)); setEditing(null); }} />
                       <div style={{ marginTop: 8 }}>
-                        <button className="link-btn small" disabled={acts.busy} onClick={() => { if (confirm(hoursFor(a.id) ? `Archive "${a.name}"? Its ${hoursFor(a.id)} h stay in your totals; it just won't be offered when logging.` : `Remove "${a.name}"?`)) void acts.run(async () => { await api.updateActivity(a.id, { archived: true }); setEditing(null); }); }}>Archive activity</button>
+                        <button className="link-btn small" disabled={acts.busy} onClick={() => { if (confirm(hoursFor(a.id) ? `Archive "${a.name}"? Its ${hoursFor(a.id)} h stay in your totals; it just won't be offered when logging. You can restore it later.` : `Archive "${a.name}"? You can restore it later.`)) void acts.run(async () => { await api.updateActivity(a.id, { archived: true }); setEditing(null); }); }}>Archive activity</button>
                       </div>
                     </div>
                   ) : (
@@ -77,11 +82,30 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
                 </div>
               );
             })}
+            {archived.length > 0 && (
+              <details>
+                <summary className="label-sm" style={{ cursor: 'pointer' }}>Archived · {archived.length}</summary>
+                <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+                  {archived.map(a => (
+                    <div key={a.id} className="activity" style={{ cursor: 'default' }}>
+                      <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
+                        <span style={{ fontSize: 14, fontWeight: 600 }}>{a.name}</span>
+                        <span className="muted" style={{ fontSize: 11.5 }}>{areaByKey(a.area).name}</span>
+                      </span>
+                      <span className="row" style={{ gap: 8, flex: 'none' }}>
+                        <span className="small muted num">{hoursFor(a.id)} h</span>
+                        <button className="link-btn small" disabled={acts.busy} onClick={() => void acts.run(() => api.updateActivity(a.id, { archived: false }))} aria-label={`Restore ${a.name}`}>Restore</button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
             {acts.error && <Notice kind="block">{acts.error}</Notice>}
           </div>
         </div>
 
-        <form className="card pad" style={{ gap: 'var(--space-3)' }} onSubmit={e => { e.preventDefault(); setSaved(false); const advisorEmail = form.advisor_email.trim().toLowerCase(); if (advisorEmail && !isEmail(advisorEmail)) { profile.setError(`"${advisorEmail}" doesn't look like an email address.`); return; } if (advisorEmail && advisorEmail === session?.user.email?.toLowerCase()) { profile.setError('That is your own email. Your advisor has to be someone else.'); return; } void profile.run(async () => { await api.updateProfile({ advisor_email: advisorEmail || null, display_name: form.display_name.trim(), school: form.school.trim() || null, birthday: form.birthday || null, registered_on: form.registered_on || null, advisor_name: form.advisor_name.trim() || null, target_level: form.target_level }); setSaved(true); }); }}>
+        <form className="card pad" style={{ gap: 'var(--space-3)' }} onSubmit={e => { e.preventDefault(); setSaved(false); if (dateProblem && datesChanged) return; const advisorEmail = form.advisor_email.trim().toLowerCase(); if (advisorEmail && !isEmail(advisorEmail)) { profile.setError(`"${advisorEmail}" doesn't look like an email address.`); return; } if (advisorEmail && advisorEmail === session?.user.email?.toLowerCase()) { profile.setError('That is your own email. Your advisor has to be someone else.'); return; } void profile.run(async () => { await api.updateProfile({ advisor_email: advisorEmail || null, display_name: form.display_name.trim(), school: form.school.trim() || null, birthday: form.birthday || null, registered_on: form.registered_on || null, advisor_name: form.advisor_name.trim() || null, target_level: form.target_level }); setSaved(true); }); }}>
           <div className="card-kicker">Profile</div>
           <AvatarUpload name={p.display_name} url={p.avatar_url} />
           <Field label="Name"><input className="input" value={form.display_name} onChange={e => set({ display_name: e.target.value })} required /></Field>
@@ -95,9 +119,10 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
               {LEVELS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </Field>
+          {dateProblem && <Notice kind={datesChanged ? 'block' : 'info'}>{dateProblem}</Notice>}
           {profile.error && <Notice kind="block">{profile.error}</Notice>}
           {saved && <Notice kind="ok">Profile saved.</Notice>}
-          <button type="submit" className="btn btn-primary" disabled={profile.busy} style={{ justifySelf: 'end' }}>{profile.busy ? 'Saving…' : 'Save profile'}</button>
+          <button type="submit" className="btn btn-primary" disabled={profile.busy || (!!dateProblem && datesChanged)} style={{ justifySelf: 'end' }}>{profile.busy ? 'Saving…' : 'Save profile'}</button>
         </form>
       </div>
       <ChangePassword />

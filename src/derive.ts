@@ -87,16 +87,38 @@ export function paceByArea(s: Snapshot, t: Timeline): Record<AreaKey, number> {
   return { vps: recent.vps / weeks, pd: recent.pd / weeks, pf: recent.pf / weeks };
 }
 
-/** Hours logged in the seven days up to and including today. */
-export function weekHours(s: Snapshot, t: Timeline): number {
-  const h = hoursByArea(s, e => (parseISODate(e.date) ?? t.today) >= addDays(t.today, -6));
-  return round1(h.vps + h.pd + h.pf);
+// ─── Profile dates ───────────────────────────────────────────────────────────
+/** Youngest age to register: 13½ (congressionalaward.org/the-program, checked 26 Dec 2026). */
+export const MIN_REGISTER_MONTHS = 13 * 12 + 6;
+
+/** What is wrong with a birth date and registration date, if anything. Shared by onboarding and Settings. */
+export function dateProblems(birthdayIso: string | null, registeredIso: string | null, today = startOfToday()): string[] {
+  const out: string[] = [];
+  const birthday = parseISODate(birthdayIso), registered = parseISODate(registeredIso);
+  if (!birthday) out.push('Enter your date of birth.');
+  else if (birthday > today) out.push('Date of birth cannot be in the future.');
+  else if (addYears(birthday, 24) <= today) out.push('Your 24th birthday has already passed — the award has to be completed before it.');
+  if (!registered) out.push('Enter the date you registered with the Congressional Award program.');
+  else if (registered > today) out.push('Registration date cannot be in the future.');
+  else if (birthday && registered < birthday) out.push('Registration date is before your birthday.');
+  if (birthday && !out.length) {
+    const eligible = addMonths(birthday, MIN_REGISTER_MONTHS);
+    if (eligible.getDate() !== birthday.getDate()) eligible.setDate(0);  // born on the 31st: use the shorter month's last day
+    if (registered! < eligible) out.push(`You must be at least 13½ when you register for the award. With this date of birth, that is ${fmtDate(eligible)} or later.`);
+  }
+  return out;
 }
 
 // ─── Expedition credit ───────────────────────────────────────────────────────
 export const expeditionNights = (x: Expedition) => {
   const a = parseISODate(x.start_date), b = parseISODate(x.end_date);
   return a && b ? Math.max(0, Math.round((b.getTime() - a.getTime()) / DAY_MS)) : 0;
+};
+
+/** A trip can be marked completed from its last day on (the database checks this too). */
+export const expeditionEnded = (endIso: string | null, today = startOfToday()) => {
+  const end = parseISODate(endIso);
+  return !!end && end <= today;
 };
 
 export function expeditionCredit(s: Snapshot) {
@@ -199,8 +221,12 @@ export const DAY_MAX_HOURS = 24;
 /** Entries store hours to two decimals (numeric(5,2)), so 20 minutes is 0.33 h. */
 export const minsToHours = (mins: number) => Math.round(mins / 60 * 100) / 100;
 
+/** An edited entry's hours. An untouched duration keeps the stored value, since old hours may not be whole minutes. */
+export const editedHours = (mins: number, before: number) => Math.round(before * 60) === mins ? before : minsToHours(mins);
+
 /** Date, duration and daily-total checks shared by the Log screen and the entry editor.
- *  `editingId` is left out of the day's total, so an edited entry isn't counted twice. */
+ *  `editingId` is left out of the day's total, so an edited entry isn't counted twice. On a day
+ *  already over the limit, an edit that doesn't add hours is allowed, as in the database. */
 export function sessionWarnings(s: Snapshot, t: Timeline, dateIso: string, mins: number, editingId?: string): Warning[] {
   const w: Warning[] = [];
   const date = parseISODate(dateIso);
@@ -212,10 +238,14 @@ export function sessionWarnings(s: Snapshot, t: Timeline, dateIso: string, mins:
   if (!date) return w;
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const logged = r2(s.entries.filter(e => e.date === dateIso && e.id !== editingId).reduce((n, e) => n + Number(e.hours), 0));
-  const total = r2(logged + minsToHours(mins));
+  const before = s.entries.find(e => e.id === editingId);
+  const hours = before ? editedHours(mins, Number(before.hours)) : minsToHours(mins);
+  const total = r2(logged + hours);
+  const addsNothing = !!before && before.date === dateIso && hours <= Number(before.hours);
   // Spell out the parts, so the total can't be mistaken for a double count.
   const makes = logged > 0 ? `With ${logged} h already logged on ${fmtDate(date)}, this session makes ${total} h that day.` : `This session is ${total} h.`;
-  if (total > DAY_MAX_HOURS) w.push({ text: `${makes} One day can’t hold more than ${DAY_MAX_HOURS} hours.`, block: true });
+  if (total > DAY_MAX_HOURS && addsNothing) w.push({ text: `${makes} That day is still over ${DAY_MAX_HOURS} hours. You can save this, but check the day's other sessions.`, block: false });
+  else if (total > DAY_MAX_HOURS) w.push({ text: `${makes} One day can’t hold more than ${DAY_MAX_HOURS} hours.`, block: true });
   else if (total > DAY_WARN_HOURS) w.push({ text: `${makes} More than ${DAY_WARN_HOURS} hours in one day is unusual, so double-check before saving.`, block: false });
   return w;
 }

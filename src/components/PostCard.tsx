@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { areaByKey } from '../data';
 import { fmtDayMonth, fmtISO, parseISODate, timeAgo } from '../lib/dates';
 import { useStore } from '../store';
@@ -11,6 +11,13 @@ export function PostCard({ post, me, go }: { post: Post; me: string; go: (s: Scr
   const [showComments, setShowComments] = useState(post.comments.length > 0 && post.comments.length <= 2);
   const [comment, setComment] = useState('');
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const viewing = lightbox !== null;
+  useEffect(() => {
+    if (!viewing) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLightbox(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewing]);
   const { busy, error, run } = useAsync();
   const mine = post.user_id === me;
   const shown = post.media.slice(0, 4);
