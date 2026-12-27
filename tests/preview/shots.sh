@@ -37,7 +37,10 @@ for s in ${SCREENS:-dash log goals exp friends friend book resources settings}; 
       url="file://$OUT/index.html?state=$STATE$Q$hash"
       win="$w,$h"
     fi
-    "$CHROME" --headless --disable-gpu --hide-scrollbars --allow-file-access-from-files --virtual-time-budget=4000 \
+    # Reduced motion: headless Chrome's clock doesn't wait for CSS animations, so without it a
+    # screenshot can catch a panel half faded in. Its own profile keeps an open Chrome out of the way.
+    "$CHROME" --headless --user-data-dir="$OUT/chrome-profile" --disable-gpu --hide-scrollbars --allow-file-access-from-files \
+      --force-prefers-reduced-motion --virtual-time-budget=4000 \
       --window-size="$win" --screenshot="$SHOTS/$s-$w-$TAG.png" "$url" 2>/dev/null
   done
 done

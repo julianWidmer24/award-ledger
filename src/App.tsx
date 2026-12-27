@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Screen } from './data';
+import type { AreaKey, Screen } from './data';
 import { isConfigured } from './lib/supabase';
 import { confirmLeave } from './lib/leaveGuard';
 import { StoreProvider, useStore } from './store';
@@ -9,7 +9,6 @@ import { ResetPassword } from './auth/ResetPassword';
 import { Onboarding } from './onboarding/Onboarding';
 import { Setup } from './screens/Setup';
 import { Dashboard } from './screens/Dashboard';
-import { LogSession } from './screens/LogSession';
 import { Goals } from './screens/Goals';
 import { Expedition } from './screens/Expedition';
 import { Friends } from './screens/Friends';
@@ -37,7 +36,7 @@ const routeFromHash = (): Route => {
 
 /** Current screen (+ optional id), mirrored in the URL hash so reloads and back/forward work.
  *  Leaving a screen with unsaved work asks first (lib/leaveGuard). */
-function useScreen(): [Route, (s: Screen, param?: string) => void] {
+function useScreen(): [Route, (s: Screen, param?: string) => void, (s: Screen) => void] {
   const [route, setRoute] = useState<Route>(routeFromHash);
   const current = useRef(route);
   const show = (r: Route) => { current.current = r; setRoute(r); };
@@ -59,14 +58,25 @@ function useScreen(): [Route, (s: Screen, param?: string) => void] {
   const go = useCallback((s: Screen, param?: string) => {
     const next = { screen: s, param };
     if (!sameRoute(next, current.current) && !confirmLeave()) return;
+    // Home and the Log hours panel over it are one page: opening or closing the panel keeps the scroll.
+    const home = (x: Screen) => x === 'dash' || x === 'log';
+    const stay = home(s) && home(current.current.screen);
     show(next);
     window.location.hash = hashFor(s, param);
-    window.scrollTo({ top: 0 });
+    if (!stay) window.scrollTo({ top: 0 });
   }, []);
-  return [route, go];
+  /** Moves without adding a history step: closing the Log hours panel, so Back doesn't reopen it. */
+  const replace = useCallback((s: Screen) => {
+    show({ screen: s });
+    const h = hashFor(s);
+    history.replaceState(history.state, '', location.pathname + location.search + (h ? '#' + h : ''));
+  }, []);
+  return [route, go, replace];
 }
 
 export interface ScreenProps { go: (s: Screen, param?: string) => void }
+
+const isArea = (x: string | undefined): x is AreaKey => x === 'vps' || x === 'pd' || x === 'pf';
 
 /** The token in an approval link (#/approve/<token>), or null. Kept in the hash so it never reaches server logs. */
 const approveTokenFromHash = () => window.location.hash.match(/^#\/?approve\/([^/?#]+)/)?.[1] ?? null;
@@ -93,7 +103,7 @@ export function App() {
 
 function Shell() {
   const { session, authReady, recovering, setRecovering, snapshot, social, loading, error, reload, api } = useStore();
-  const [{ screen, param }, go] = useScreen();
+  const [{ screen, param }, go, replace] = useScreen();
   const [replayTour, setReplayTour] = useState(false);
 
   if (!authReady) return <LoadingSkeleton />;
@@ -112,8 +122,10 @@ function Shell() {
       counts={{ friends: social.requests.length, exp: snapshot.expeditionInvites.length }}
       refresh={error ? { onRetry: () => void reload(), busy: loading } : null}
       wide={WIDE.includes(screen)} busy={loading}>
-      {screen === 'dash' && <Dashboard go={go} />}
-      {screen === 'log' && <LogSession go={go} />}
+      {/* #/log is Home with the Log hours panel open (#/log/vps|pd|pf picks the area). One element for both, so Home stays put. */}
+      {(screen === 'dash' || screen === 'log') && (
+        <Dashboard go={go} log={screen === 'log' ? { area: isArea(param) ? param : undefined } : null} onCloseLog={() => replace('dash')} />
+      )}
       {screen === 'goals' && <Goals go={go} />}
       {screen === 'exp' && <Expedition go={go} />}
       {screen === 'friends' && <Friends go={go} shareParam={param} />}

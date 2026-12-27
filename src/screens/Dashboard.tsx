@@ -1,10 +1,11 @@
-import { Fragment, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ScreenProps } from '../App';
-import { ENTRY_STATUS, areaByKey, levelById, type LevelId } from '../data';
+import { ENTRY_STATUS, areaByKey, levelById, type AreaKey, type LevelId } from '../data';
 import { activityById, expeditionSummary, gate, hoursByArea, ladder, openRequestFor, sendableEntries, tasks, timeline } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
-import { Bar, CheckIcon, Notice, useAsync, useCountUp } from '../components/ui';
+import { Bar, CheckIcon, Notice, fmtMins, useAsync, useCountUp } from '../components/ui';
+import { LogPanel, restoreLogDraft, type SavedEntry } from '../log/LogPanel';
 import { headline, jars, levelCard, pillText, sceneLabel } from '../homeModel';
 import { Scene } from '../home/Scene';
 import { useViewport } from '../frame/Frame';
@@ -12,9 +13,15 @@ import { GettingStarted } from '../components/GettingStarted';
 import { ApprovalRequests, EntryApproval, EntryEditor, SendPanel } from '../components/Approvals';
 import { Requests } from './Friends';
 
-export function Dashboard({ go }: ScreenProps) {
+export interface DashboardProps extends ScreenProps {
+  /** Set while the Log hours panel is open (#/log), with the area from #/log/<area>. */
+  log: { area?: AreaKey } | null;
+  onCloseLog: () => void;
+}
+
+export function Dashboard({ go, log, onCloseLog }: DashboardProps) {
   const s = useSnapshot();
-  const { api, social } = useStore();
+  const { api, social, session } = useStore();
   const viewport = useViewport();
   const { busy, error, run } = useAsync();
   const target = levelById(s.profile.target_level);
@@ -59,11 +66,42 @@ export function Dashboard({ go }: ScreenProps) {
     void run(async () => { await api.updateProfile({ target_level: from }); setLevelUndo(null); });
   };
 
+  // After a save: the panel closes, the jars come into view, that area pulses, and the message offers Undo.
+  const [saved, setSaved] = useState<(SavedEntry & { undone?: boolean; n: number }) | null>(null);
+  const savedRef = useRef<HTMLDivElement>(null);
+  const onSaved = (e: SavedEntry) => { setSaved({ ...e, n: (saved?.n ?? 0) + 1 }); onCloseLog(); };
+  useEffect(() => {
+    if (!saved || saved.undone) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => savedRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' }));
+  }, [saved?.n]);  // once per save
+  const undoSave = () => {
+    if (!saved) return;
+    void run(async () => {
+      await api.deleteEntry(saved.id);
+      if (session) restoreLogDraft(session.user.id, saved.form);   // Log hours opens with it again, ready to fix
+      setSaved({ ...saved, undone: true });
+    });
+  };
+
   return (
     <section className="screen" aria-label="Dashboard">
       <Scene layout={viewport === 'phone' ? 'phone' : 'web'} headline={head.text} pill={pillText(target, card.earned)}
         level={target.id} levelName={target.name} jars={jarList} card={card} label={sceneLabel(jarList)}
-        hasDeadline={!!t.deadline} empty={s.entries.length === 0} onSettings={() => go('settings')} onLog={() => go('log')} />
+        hasDeadline={!!t.deadline} empty={s.entries.length === 0} onSettings={() => go('settings')} onLog={() => go('log')}
+        pulse={saved && !saved.undone ? { area: saved.area, n: saved.n } : null} />
+      <div ref={savedRef} className="saved-line" role="status">
+        {saved && (saved.undone ? (
+          <span>Removed {fmtMins(saved.mins)} from {saved.activityName}. What you typed is back in <button className="link-btn" onClick={() => go('log')}>Log hours</button>.</span>
+        ) : (
+          <span>
+            Saved {fmtMins(saved.mins)} to {saved.activityName}.{' '}
+            <button className="link-btn" disabled={busy} onClick={undoSave}>Undo</button>{' · '}
+            <button className="link-btn" onClick={() => go('friends', 'entry:' + saved.id)}>Share with friends</button>
+          </span>
+        ))}
+      </div>
+      {log && <LogPanel area={log.area} onClose={onCloseLog} onSaved={onSaved} />}
 
       {social.requests.length > 0 && <Requests />}
 
