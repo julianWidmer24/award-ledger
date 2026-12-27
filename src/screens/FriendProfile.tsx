@@ -41,7 +41,7 @@ export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: 
             <p className="text-muted lede">{[fp.school, lv ? `Target ${lv.name}` : null, fp.registered_on ? `registered ${fmtMonth(parseISODate(fp.registered_on)!)}` : null].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
-        {summary && <span className={`tag ${summary.week_hours ? 'tag-accent-2' : 'tag-neutral'}`}>{summary.week_hours ?? 0} h this week</span>}
+        {summary && summary.week_hours !== null && <span className={`tag ${summary.week_hours ? 'tag-accent-2' : 'tag-neutral'}`}>{summary.week_hours} h this week</span>}
       </div>
 
       <div className="grid-auto">

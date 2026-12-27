@@ -1,7 +1,7 @@
 // Email approvals on the participant's side: sending, following up, and showing each decision.
 import { useMemo, useState, type FormEvent } from 'react';
 import { areaByKey } from '../data';
-import { activityById, decisionFor, isSelfReported, minsToHours, openRequestFor, sendableEntries, sessionWarnings, timeline, type Snapshot } from '../derive';
+import { activityById, decisionFor, editedHours, isSelfReported, openRequestFor, sendableEntries, sessionWarnings, timeline, type Snapshot } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate, toISODate } from '../lib/dates';
 import { emailIn, isEmail } from '../lib/email';
 import { useStore } from '../store';
@@ -171,7 +171,7 @@ export function EntryEditor({ s, e, onDone }: { s: Snapshot; e: Entry; onDone: (
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (blocked) return;
-    void run(async () => { await api.updateEntry(e.id, { activity_id: f.activity_id, date: f.date, hours: minsToHours(f.mins), description: f.description.trim() || null }); onDone(); });
+    void run(async () => { await api.updateEntry(e.id, { activity_id: f.activity_id, date: f.date, hours: editedHours(f.mins, Number(e.hours)), description: f.description.trim() || null }); onDone(); });
   };
   return (
     <form onSubmit={submit} style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', alignItems: 'end' }}>

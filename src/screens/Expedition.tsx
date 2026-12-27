@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ScreenProps } from '../App';
 import { levelById } from '../data';
-import { expeditionCredit, expeditionMeets, expeditionNights, ladder, timeline } from '../derive';
+import { expeditionCredit, expeditionEnded, expeditionMeets, expeditionNights, ladder, timeline } from '../derive';
 import { fmtISO, parseISODate, startOfToday } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
 import { Avatar, CheckIcon, Field, Notice, useAsync } from '../components/ui';
@@ -121,6 +121,7 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
   const end = parseISODate(x.end_date);
   const past = end ? end < startOfToday() : false;
   const accepted = members.filter(m => m.status === 'accepted');
+  const waiting = members.filter(m => m.status === 'invited');
   const invitable = social.friends.filter(f => !members.some(m => m.user_id === f.id));
 
   const loadMembers = () => api.expeditionMembers(x.id).then(setMembers).catch(() => setMembers([]));
@@ -168,7 +169,7 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
               </Field>
               <button type="submit" className="btn btn-secondary" disabled={act.busy || !inviteId}>Invite</button>
             </form>
-          ) : <p className="card-body plain">{social.friends.length ? 'All your friends are already on this trip.' : 'Add friends on the Friends page to invite them along.'}</p>
+          ) : <p className="card-body plain">{social.friends.length ? (waiting.length ? `No one left to invite. Waiting for ${waiting.map(m => m.display_name).join(', ')} to join.` : 'All your friends are already on this trip.') : 'Add friends on the Friends page to invite them along.'}</p>
         )}
         {!isOwner && <p className="card-body plain">Anyone who has joined can edit the plan. Only the planner can invite people or delete the trip.</p>}
         {act.error && <Notice kind="block">{act.error}</Notice>}
@@ -224,10 +225,13 @@ function ExpeditionForm({ draft, isOwner, onSave, onCancel, onDelete }: { draft:
   const nights = start && end && end >= start ? expeditionNights({ start_date: d.start_date, end_date: d.end_date } as Exp) : null;
   const setDay = (i: number, patch: Partial<ItineraryDay>) => set({ itinerary: d.itinerary.map((row, j) => (j === i ? { ...row, ...patch } : row)) });
   const addDay = () => set({ itinerary: [...d.itinerary, { day: `Day ${d.itinerary.length + 1}`, route: '', miles: '', camp: '' }] });
+  const ended = expeditionEnded(d.end_date);
   const problems: string[] = [];
   if (!d.name.trim()) problems.push('Give the expedition a name.');
   if (!start || !end) problems.push('Set the start and end dates.');
   else if (end < start) problems.push('The end date is before the start.');
+  const tooEarly = d.status === 'completed' && !!end && !ended;
+  if (tooEarly) problems.push(`This trip ends on ${fmtISO(d.end_date)}. Mark it completed once it has ended, or set it back to Planned.`);
 
   return (
     <form className="card pad" style={{ gap: 'var(--space-4)' }} onSubmit={e => { e.preventDefault(); if (!problems.length) void run(() => onSave({ ...d, name: d.name.trim() })); }}>
@@ -241,8 +245,10 @@ function ExpeditionForm({ draft, isOwner, onSave, onCancel, onDelete }: { draft:
       <div style={{ display: 'grid', gap: 6 }}>
         <span className="label-sm">Status</span>
         <div className="row">
-          {(['planned', 'completed'] as const).map(st => <button key={st} type="button" className={`chip${d.status === st ? ' on' : ''}`} aria-pressed={d.status === st} onClick={() => set({ status: st })} style={{ padding: '8px 18px' }}>{st === 'planned' ? 'Planned' : 'Completed'}</button>)}
+          {(['planned', 'completed'] as const).map(st => <button key={st} type="button" className={`chip${d.status === st ? ' on' : ''}`} aria-pressed={d.status === st} disabled={st === 'completed' && !ended && d.status !== 'completed'} onClick={() => set({ status: st })} style={{ padding: '8px 18px' }}>{st === 'planned' ? 'Planned' : 'Completed'}</button>)}
         </div>
+        {tooEarly ? <Notice kind="block">{problems[problems.length - 1]}</Notice>
+          : !ended && <span className="small muted">{end ? `You can mark this completed from ${fmtISO(d.end_date)}, its last day.` : 'You can mark a trip completed once it has ended.'}</span>}
       </div>
       <Field label="Purpose statement" hint="What you'll do, with whom, and what you want to get out of it.">
         <textarea className="input" rows={4} value={d.purpose ?? ''} onChange={e => set({ purpose: e.target.value })} style={{ borderRadius: 'var(--radius-md)' }} />

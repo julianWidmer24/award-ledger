@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { AREAS, LEVELS, type LevelId } from '../data';
 import { useSnapshot, useStore } from '../store';
 import { ActivityForm, CheckIcon, Field, Notice, cleanDraft, emptyActivity, useAsync } from '../components/ui';
+import { dateProblems } from '../derive';
 import { addYears, fmtDate, parseISODate, startOfToday, toISODate } from '../lib/dates';
 
 const STEPS = ['Welcome', 'About you', 'Target level', 'Activities', 'Friends', 'Ready'] as const;
@@ -22,16 +23,10 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
 
   const today = startOfToday();
   const birthday = parseISODate(form.birthday);
-  const registered = parseISODate(form.registered_on);
   const deadline = birthday ? addYears(birthday, 24) : null;
   const aboutProblems: string[] = [];
   if (form.display_name.trim().length < 2) aboutProblems.push('Enter your name.');
-  if (!birthday) aboutProblems.push('Enter your date of birth.');
-  else if (deadline && deadline <= today) aboutProblems.push('Your 24th birthday has already passed — the award has to be completed before it.');
-  else if (addYears(birthday, 13) > today) aboutProblems.push('You must be at least 13½ to register for the award.');
-  if (!registered) aboutProblems.push('Enter the date you registered with the Congressional Award program.');
-  else if (registered > today) aboutProblems.push('Registration date cannot be in the future.');
-  else if (birthday && registered < birthday) aboutProblems.push('Registration date is before your birthday.');
+  aboutProblems.push(...dateProblems(form.birthday, form.registered_on, today));
 
   const saveProfile = (finish: boolean) => run(() => api.updateProfile({
     display_name: form.display_name.trim(), school: form.school.trim() || null, birthday: form.birthday, registered_on: form.registered_on,
@@ -46,7 +41,11 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
     setStep(x => Math.min(STEPS.length - 1, x + 1));
     window.scrollTo({ top: 0 });
   };
-  const finish = async () => { if (await saveProfile(true)) onDone(); };
+  const finish = async () => {
+    // "Skip tour" with invalid details typed in: leave without saving them.
+    if (replay && aboutProblems.length) { onDone(); return; }
+    if (await saveProfile(true)) onDone();
+  };
 
   return (
     <div className="onboard">

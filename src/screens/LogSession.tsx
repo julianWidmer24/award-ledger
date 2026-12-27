@@ -98,12 +98,14 @@ export function LogSession({ go }: ScreenProps) {
           <label className="toggle-row"><span>At a private business</span><input type="checkbox" className="checkbox" checked={f.privateBiz} onChange={() => set({ privateBiz: !f.privateBiz })} style={{ width: 22, height: 22 }} /></label>
         </div>
 
-        {/* Hidden while "Saved" shows: they'd be about the next, not-yet-entered session. */}
-        {!saved && warnings.map(w => <Notice key={w.text} kind={w.block ? 'block' : 'info'}>{w.text}</Notice>)}
+        {/* While "Saved" shows, these are about the next session: only say why Save is off. */}
+        {saved
+          ? warnings.filter(w => w.block).map(w => <Notice key={w.text}>To log another session, change the date or duration. {w.text}</Notice>)
+          : warnings.map(w => <Notice key={w.text} kind={w.block ? 'block' : 'info'}>{w.text}</Notice>)}
         {error && <Notice kind="block">{error}</Notice>}
 
         <button type="button" onClick={save} className="btn btn-primary btn-block" disabled={blocked || busy} style={{ minHeight: 52, fontSize: 16, marginTop: 4 }}>
-          {busy ? 'Saving…' : blocked || !selected ? 'Cannot save this session' : `Save ${fmtMins(f.mins)} to ${selected.name.split(' — ')[0]}`}
+          {busy ? 'Saving…' : blocked || !selected ? (saved ? 'Cannot save another one yet' : 'Cannot save this session') : `Save ${fmtMins(f.mins)} to ${selected.name.split(' — ')[0]}`}
         </button>
         {saved && (
           <p role="status" style={{ textAlign: 'center', fontSize: 13, color: 'var(--color-accent-2-700)', margin: 0 }}>
