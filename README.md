@@ -121,7 +121,7 @@ cd tests && npm install && npm test
 
 `tests/book/` checks the record book contents against a complete and an incomplete made-up participant (`tests/print/fixtures.ts`). To see them printed, run `tests/print/print.sh`: it builds a page with both and prints them to `tests/.print-out/complete.pdf` and `incomplete.pdf` with headless Chrome. No account or database is involved.
 
-`tests/preview/shots.sh` builds the real app with the store swapped for the same made-up participant and takes screenshots of every screen at 390, 800 and 1360px wide (`tests/.preview-shots/`). `STATE=refresh-error`, `loading` or `signed-out` shows the frame's other states. It never touches Supabase.
+`tests/preview/shots.sh` builds the real app with the store swapped for the same made-up participant and takes screenshots of every screen at 390, 800 and 1360px wide (`tests/.preview-shots/`). `STATE=refresh-error`, `loading` or `signed-out` shows the frame's other states. `QUERY="level=gm"` picks the target level (also `birthday=none`, `entries=none`, and `click=<selector>` to photograph something opened, e.g. `click=.pace-line`). It never touches Supabase.
 
 The Edge Function's own logic is tested with [Deno](https://deno.com) against a fake Supabase on localhost, with email in log mode:
 

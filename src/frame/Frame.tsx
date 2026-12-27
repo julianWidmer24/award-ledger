@@ -40,7 +40,7 @@ const MEDIUM = '(max-width: 1000px)';
 const currentViewport = (): Viewport =>
   window.matchMedia(PHONE).matches ? 'phone' : window.matchMedia(MEDIUM).matches ? 'medium' : 'wide';
 
-function useViewport(): Viewport {
+export function useViewport(): Viewport {
   const [v, setV] = useState<Viewport>(currentViewport);
   useEffect(() => {
     const lists = [window.matchMedia(PHONE), window.matchMedia(MEDIUM)];

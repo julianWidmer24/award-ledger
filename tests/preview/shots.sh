@@ -2,6 +2,7 @@
 # Screenshots of the app with made-up data, at phone, tablet and desktop widths:
 #   tests/.preview-shots/<screen>-<width>-<state>.png
 # Optional: SCREENS="dash goals" WIDTHS="390 1360" STATE=refresh-error tests/preview/shots.sh
+# QUERY="level=bm" adds to the address (see fakeStore.tsx) and to the file name.
 # Desktop Chrome won't open a window narrower than ~500px, so phone widths are drawn
 # inside an iframe of exactly that width (frame.html), which is what media queries see.
 set -e
@@ -14,13 +15,15 @@ cat > "$OUT/frame.html" <<'HTML'
 <script>
 const q = new URLSearchParams(location.search);
 const f = document.createElement('iframe');
-f.src = 'index.html?state=' + q.get('state') + (q.get('hash') || '');
+f.src = 'index.html?state=' + q.get('state') + (q.get('query') ? '&' + q.get('query') : '') + (q.get('hash') || '');
 f.width = q.get('w'); f.height = q.get('h'); f.style.border = '0'; f.style.display = 'block';
 document.body.appendChild(f);
 </script></body></html>
 HTML
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 STATE="${STATE:-ok}"
+Q="${QUERY:+&$QUERY}"
+TAG="$STATE${QUERY:+-$(printf %s "$QUERY" | tr "=&" "-_")}"
 for s in ${SCREENS:-dash log goals exp friends friend book resources settings}; do
   case "$s" in dash) hash="" ;; friend) hash="#/friend/f1" ;; *) hash="#/$s" ;; esac
   for w in ${WIDTHS:-390 800 1360}; do
@@ -28,14 +31,14 @@ for s in ${SCREENS:-dash log goals exp friends friend book resources settings}; 
     if [ "$w" -lt 500 ]; then
       h=844
       enc=$(printf '%s' "$hash" | sed 's|#|%23|g; s|/|%2F|g')
-      url="file://$OUT/frame.html?state=$STATE&w=$w&h=$h&hash=$enc"
+      url="file://$OUT/frame.html?state=$STATE&w=$w&h=$h&hash=$enc&query=$(printf %s "$QUERY" | sed 's|&|%26|g; s|=|%3D|g')"
       win="520,$h"
     else
-      url="file://$OUT/index.html?state=$STATE$hash"
+      url="file://$OUT/index.html?state=$STATE$Q$hash"
       win="$w,$h"
     fi
     "$CHROME" --headless --disable-gpu --hide-scrollbars --allow-file-access-from-files --virtual-time-budget=4000 \
-      --window-size="$win" --screenshot="$SHOTS/$s-$w-$STATE.png" "$url" 2>/dev/null
+      --window-size="$win" --screenshot="$SHOTS/$s-$w-$TAG.png" "$url" 2>/dev/null
   done
 done
 ls "$SHOTS"

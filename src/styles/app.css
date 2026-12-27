@@ -428,3 +428,72 @@
 
 /* Read by screen readers, not shown. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ── Home: scene, jars and pace (SPEC §6, Fireflies.dc.html) ── */
+.home-scene { border-radius: var(--radius-lg); border: 1px solid var(--line); overflow: hidden; background: #0F363C; }
+.scene-pic { position: relative; }
+.scene-svg { display: block; width: 100%; height: auto; }
+.scene-head { position: absolute; top: 24px; left: 28px; right: 84px; display: grid; justify-items: start; gap: 10px; pointer-events: none; }
+.scene-head h1 { margin: 0; font-size: 34px; line-height: 1.15; }
+.scene-pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 14px; background: rgba(8,35,41,.62); border: 1px solid var(--line); font-size: 15px; font-weight: 600; color: var(--text); }
+/* An invisible button over the level icon above the cabin (the icon itself is in the picture). */
+.scene-level-btn { position: absolute; left: 50%; top: 28.1%; width: 12.6%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 0; border-radius: 50%; background: transparent; cursor: pointer; padding: 0; }
+.scene-level-btn:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.home-scene.phone .scene-level-btn { left: 80%; top: 46.7%; width: 16%; min-width: 44px; }
+
+.level-card { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; background: var(--raised); overflow-y: auto; }
+.level-card-body { display: grid; gap: 10px; justify-items: center; max-width: 520px; }
+.level-card h2 { margin: 0; font-size: 30px; line-height: 1.2; }
+.level-card h2:focus { outline: none; }
+.level-card-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; color: #CFE0D6; }
+.level-card-back { margin-top: 6px; }
+.level-card.compact { position: static; flex-direction: row; align-items: flex-start; justify-content: flex-start; text-align: left; padding: 16px 20px 20px; }
+.level-card.compact .level-card-body { justify-items: start; }
+.level-card.compact h2 { font-size: 21px; }
+.scene-card-open { background: var(--raised); }
+.scene-card-open .scene-head { position: static; padding: 20px 20px 0; }
+
+.scene-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 24px 32px; padding: 12px 28px 26px; }
+.area-panel { line-height: 1.4; min-width: 0; }
+.area-name { color: var(--muted); font-weight: 600; }
+.area-nums { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; margin-right: 14px; }
+.area-done { font-size: 28px; font-weight: 700; line-height: 1.2; }
+.area-of { flex: 1 1 auto; white-space: nowrap; }
+.area-note { color: var(--muted); white-space: nowrap; }
+.area-bar { position: relative; height: 32px; margin: 6px 14px 0 0; }
+.area-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; border-radius: 4px; background: var(--line); }
+.area-bar-fill { position: absolute; left: 0; bottom: 0; height: 8px; border-radius: 4px; background: var(--progress); }
+.area-bug { position: absolute; bottom: 2px; margin-left: -18px; pointer-events: none; }
+.area-caption { margin-top: 8px; color: var(--muted); font-size: 15px; }
+.pace-line { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; color: var(--progress); text-align: left; }
+.pace-line.behind { color: var(--warn); }
+.pace-line.link { color: var(--progress); font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.pace-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+.pace-details { margin: 0 14px 0 0; padding: 10px 14px; display: grid; gap: 6px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); font-size: 15px; }
+.pace-details > div { display: flex; justify-content: space-between; gap: 12px; }
+.pace-details dt { color: var(--muted); }
+.pace-details dd { margin: 0; font-weight: 600; text-align: right; }
+.scene-empty { margin: 0; padding: 0 28px 22px; color: var(--muted); }
+
+/* Phone: a short scene strip, then one row per jar (FirefliesPhone.dc.html). */
+.home-scene.phone { border-radius: var(--radius-lg); }
+.home-scene.phone .scene-head { top: 18px; left: 18px; right: 18px; gap: 8px; }
+.home-scene.phone .scene-head h1 { font-size: 25px; white-space: nowrap; }
+.home-scene.phone .scene-pill { font-size: 14px; min-height: 26px; }
+.home-scene.phone .scene-areas { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px 14px 16px; background: var(--bg); }
+.home-scene.phone .scene-area { display: flex; align-items: flex-start; gap: 12px; }
+.home-scene.phone .jar-icon { flex: none; margin-top: 4px; }
+.home-scene.phone .area-panel { flex: 1 1 auto; }
+.home-scene.phone .scene-empty { padding: 0 16px 16px; background: var(--bg); }
+@media (max-width: 360px) {
+  .home-scene.phone .scene-head { top: 14px; left: 14px; right: 14px; }
+  .home-scene.phone .scene-head h1 { font-size: 20px; }
+}
+.home-scene.web .scene-areas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1000px) {
+  .home-scene.web .scene-areas { gap: 20px; padding: 12px 20px 22px; }
+  .home-scene.web .area-nums { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
+  .home-scene.web .pace-details { margin-right: 0; }
+  .home-scene.web .pace-details > div { display: block; }
+  .home-scene.web .pace-details dd { text-align: left; }
+}

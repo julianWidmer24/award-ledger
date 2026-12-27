@@ -11,6 +11,11 @@ localStorage.setItem('award-ledger:sidebar', new URLSearchParams(location.search
 const now = new Date().toISOString();
 
 const snapshot = completeSnapshot();
+// ?level=bc|sc|gc|bm|sm|gm sets the target level; ?birthday=none and ?entries=none show those states.
+const q = new URLSearchParams(location.search);
+if (q.get('level')) snapshot.profile.target_level = q.get('level')!;
+if (q.get('birthday') === 'none') snapshot.profile.birthday = null;
+if (q.get('entries') === 'none') snapshot.entries = [];
 snapshot.expeditionInvites = [{ expedition: { ...snapshot.expeditions[0], id: 'inv1', name: 'Sierra loop', user_id: 'f1' }, invitedByName: 'Maya Chen' }];
 
 const social = {
