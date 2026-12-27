@@ -1,13 +1,10 @@
 import { useState } from 'react';
 import type { ScreenProps } from '../App';
 import { AREAS, LOG_RULES, type AreaKey } from '../data';
-import { activityById, logWarnings, timeline, type LogForm } from '../derive';
+import { activityById, logWarnings, minsToHours, timeline, type LogForm } from '../derive';
 import { toISODate } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
-import { ActivityForm, Notice, cleanDraft, emptyActivity, useAsync } from '../components/ui';
-
-const DURATIONS = [30, 60, 90, 120, 240];
-const fmtMins = (m: number) => (m < 60 ? `${m} m` : `${m / 60} h`);
+import { ActivityForm, DurationInput, Notice, cleanDraft, emptyActivity, fmtMins, useAsync } from '../components/ui';
 
 export function LogSession({ go }: ScreenProps) {
   const s = useSnapshot();
@@ -28,7 +25,7 @@ export function LogSession({ go }: ScreenProps) {
 
   const save = () => void run(async () => {
     if (blocked || !selected) return;
-    const id = await api.addEntry({ activity_id: selected.id, date: f.date, hours: f.mins / 60, description: f.desc.trim() || undefined });
+    const id = await api.addEntry({ activity_id: selected.id, date: f.date, hours: minsToHours(f.mins), description: f.desc.trim() || undefined });
     setSavedId(id);
     setSaved(`Saved ${fmtMins(f.mins)} to ${selected.name.split(' — ')[0]}. Status: logged — send it for validation from the dashboard.`);
     setF(x => ({ ...x, desc: '', paid: false, privateBiz: false }));
@@ -82,19 +79,13 @@ export function LogSession({ go }: ScreenProps) {
           </div>
         </fieldset>
 
-        <div className="two-col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <label style={{ display: 'grid', gap: 5 }}>
-            <span className="label-sm">Date</span>
-            <input className="input" type="date" value={f.date} min={toISODate(t.registered)} max={toISODate(t.today)} onChange={e => set({ date: e.target.value })} style={{ minHeight: 44 }} />
-          </label>
-          <div style={{ display: 'grid', gap: 5 }}>
-            <span className="label-sm" id="duration-label">Duration</span>
-            <div style={{ display: 'flex', gap: 4 }} role="group" aria-labelledby="duration-label">
-              {DURATIONS.map(m => (
-                <button key={m} type="button" aria-pressed={m === f.mins} className={`chip${m === f.mins ? ' on' : ''}`} style={{ flex: 1, padding: 0, fontSize: 12 }} onClick={() => set({ mins: m })}>{fmtMins(m)}</button>
-              ))}
-            </div>
-          </div>
+        <label style={{ display: 'grid', gap: 5 }}>
+          <span className="label-sm">Date</span>
+          <input className="input" type="date" value={f.date} min={toISODate(t.registered)} max={toISODate(t.today)} onChange={e => set({ date: e.target.value })} style={{ minHeight: 44 }} />
+        </label>
+        <div style={{ display: 'grid', gap: 5 }}>
+          <span className="label-sm" id="duration-label">Duration</span>
+          <DurationInput mins={f.mins} onChange={mins => set({ mins })} labelledBy="duration-label" />
         </div>
 
         <label style={{ display: 'grid', gap: 5 }}>
@@ -107,7 +98,8 @@ export function LogSession({ go }: ScreenProps) {
           <label className="toggle-row"><span>At a private business</span><input type="checkbox" className="checkbox" checked={f.privateBiz} onChange={() => set({ privateBiz: !f.privateBiz })} style={{ width: 22, height: 22 }} /></label>
         </div>
 
-        {warnings.map(w => <Notice key={w.text} kind={w.block ? 'block' : 'info'}>{w.text}</Notice>)}
+        {/* Hidden while "Saved" shows: they'd be about the next, not-yet-entered session. */}
+        {!saved && warnings.map(w => <Notice key={w.text} kind={w.block ? 'block' : 'info'}>{w.text}</Notice>)}
         {error && <Notice kind="block">{error}</Notice>}
 
         <button type="button" onClick={save} className="btn btn-primary btn-block" disabled={blocked || busy} style={{ minHeight: 52, fontSize: 16, marginTop: 4 }}>

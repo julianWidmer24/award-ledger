@@ -175,3 +175,50 @@ export function Logo({ size = 22, wordmark = true, style }: { size?: number; wor
     </span>
   );
 }
+
+/** "45 m", "1 h", "1 h 20 m". */
+export const fmtMins = (m: number) => {
+  const h = Math.floor(m / 60), r = Math.round(m % 60);
+  return h === 0 ? `${r} m` : r ? `${h} h ${r} m` : `${h} h`;
+};
+
+const DURATION_PRESETS: [number, string][] = [[30, '30 m'], [60, '1 h'], [90, '1.5 h'], [120, '2 h'], [240, '4 h']];
+
+/** A session's length in minutes: preset chips plus "Other" with hour and minute boxes
+ *  (or the boxes alone with `presets={false}`). An empty or unreadable value is NaN. */
+export function DurationInput({ mins, onChange, presets = true, labelledBy }: { mins: number; onChange: (mins: number) => void; presets?: boolean; labelledBy?: string }) {
+  const isPreset = presets && DURATION_PRESETS.some(([m]) => m === mins);
+  const [other, setOther] = useState(!isPreset);
+  const split = (m: number) => Number.isFinite(m) ? [String(Math.floor(m / 60)), String(Math.round(m % 60))] : ['', ''];
+  const [[h, m], setHM] = useState(() => split(mins));
+  const typed = (nh: string, nm: string) => {
+    setHM([nh, nm]);
+    const hh = nh.trim() === '' ? 0 : Number(nh), mm = nm.trim() === '' ? 0 : Number(nm);
+    const ok = (nh.trim() !== '' || nm.trim() !== '') && Number.isFinite(hh) && Number.isFinite(mm) && hh >= 0 && mm >= 0;
+    onChange(ok ? Math.round(hh * 60 + mm) : NaN);
+  };
+  const boxes = (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+      <input className="input" type="number" inputMode="numeric" min={0} max={24} step={1} aria-label="Hours" value={h} placeholder="0"
+        onChange={e => typed(e.target.value, m)} style={{ width: 76, minHeight: 44 }} />
+      <span className="small muted">h</span>
+      <input className="input" type="number" inputMode="numeric" min={0} max={59} step={1} aria-label="Minutes" value={m} placeholder="0"
+        onChange={e => typed(h, e.target.value)} style={{ width: 76, minHeight: 44 }} />
+      <span className="small muted">min</span>
+    </div>
+  );
+  if (!presets) return <div role="group" aria-labelledby={labelledBy}>{boxes}</div>;
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} role="group" aria-labelledby={labelledBy}>
+        {DURATION_PRESETS.map(([pm, label]) => (
+          <button key={pm} type="button" aria-pressed={!other && pm === mins} className={`chip${!other && pm === mins ? ' on' : ''}`} style={{ flex: 1, padding: 0, fontSize: 12 }}
+            onClick={() => { setOther(false); setHM(split(pm)); onChange(pm); }}>{label}</button>
+        ))}
+        <button type="button" aria-pressed={other} className={`chip${other ? ' on' : ''}`} style={{ flex: 1, padding: '0 6px', fontSize: 12 }}
+          onClick={() => { setOther(true); setHM(split(mins)); }}>Other</button>
+      </div>
+      {other && boxes}
+    </div>
+  );
+}

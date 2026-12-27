@@ -1,12 +1,12 @@
 // Email approvals on the participant's side: sending, following up, and showing each decision.
 import { useMemo, useState, type FormEvent } from 'react';
 import { areaByKey } from '../data';
-import { activityById, decisionFor, isSelfReported, openRequestFor, sendableEntries, type Snapshot } from '../derive';
+import { activityById, decisionFor, isSelfReported, minsToHours, openRequestFor, sendableEntries, sessionWarnings, timeline, type Snapshot } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate, toISODate } from '../lib/dates';
 import { emailIn, isEmail } from '../lib/email';
 import { useStore } from '../store';
 import type { ApprovalRequest, Entry, SendResult } from '../types';
-import { Field, Notice, useAsync } from './ui';
+import { DurationInput, Field, Notice, useAsync } from './ui';
 
 const stamp = (iso: string | null | undefined) => (iso ? fmtDate(new Date(iso)) : '—');
 const expired = (r: ApprovalRequest) => !!r.expires_at && new Date(r.expires_at) < new Date();
@@ -158,33 +158,44 @@ export function EntryApproval({ s, e }: { s: Snapshot; e: Entry }) {
   );
 }
 
-/** Inline editor for a logged or returned entry. */
+/** Inline editor for a logged or returned entry. Same date, duration and daily-total rules as the Log screen. */
 export function EntryEditor({ s, e, onDone }: { s: Snapshot; e: Entry; onDone: () => void }) {
   const { api } = useStore();
   const area = activityById(s, e.activity_id)?.area;
   const choices = s.activities.filter(a => a.id === e.activity_id || (!a.archived && a.area === area));
-  const [f, setF] = useState({ activity_id: e.activity_id, date: e.date, hours: String(e.hours), description: e.description ?? '' });
-  const { busy, error, run, setError } = useAsync();
+  const [f, setF] = useState({ activity_id: e.activity_id, date: e.date, mins: Math.round(Number(e.hours) * 60), description: e.description ?? '' });
+  const { busy, error, run } = useAsync();
+  const warnings = sessionWarnings(s, timeline(s.profile), f.date, f.mins, e.id);
+  const blocked = warnings.some(w => w.block);
+  const returned = e.status === 'returned' ? decisionFor(s, e.approval_item_id) : null;
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    const hours = Number(f.hours);
-    if (!(hours > 0 && hours <= 24)) { setError('Hours must be more than 0 and at most 24.'); return; }
-    void run(async () => { await api.updateEntry(e.id, { activity_id: f.activity_id, date: f.date, hours, description: f.description.trim() || null }); onDone(); });
+    if (blocked) return;
+    void run(async () => { await api.updateEntry(e.id, { activity_id: f.activity_id, date: f.date, hours: minsToHours(f.mins), description: f.description.trim() || null }); onDone(); });
   };
   return (
     <form onSubmit={submit} style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', alignItems: 'end' }}>
+      {returned?.item.decision === 'returned' && (
+        <div style={{ gridColumn: '1 / -1' }}>
+          <Notice kind="block">Returned by {returned.request.responder_name ?? returned.request.approver_email}{returned.item.note ? `: “${returned.item.note}”` : '.'} Fix the entry, save it, then send it again.</Notice>
+        </div>
+      )}
       <Field label="Date"><input className="input" type="date" required value={f.date} max={toISODate(new Date())} min={s.profile.registered_on ?? undefined} onChange={x => setF({ ...f, date: x.target.value })} /></Field>
-      <Field label="Hours"><input className="input" type="number" required min={0.25} max={24} step={0.25} value={f.hours} onChange={x => setF({ ...f, hours: x.target.value })} /></Field>
+      <div style={{ display: 'grid', gap: 5 }}>
+        <span className="label-sm" id={`dur-${e.id}`}>Duration</span>
+        <DurationInput mins={f.mins} onChange={mins => setF(x => ({ ...x, mins }))} presets={false} labelledBy={`dur-${e.id}`} />
+      </div>
       <Field label="Activity">
         <select className="input" value={f.activity_id} onChange={x => setF({ ...f, activity_id: x.target.value })}>
           {choices.map(a => <option key={a.id} value={a.id}>{a.name} · {areaByKey(a.area).label}</option>)}
         </select>
       </Field>
       <Field label="What you did"><input className="input" value={f.description} onChange={x => setF({ ...f, description: x.target.value })} /></Field>
+      {warnings.map(w => <div key={w.text} style={{ gridColumn: '1 / -1' }}><Notice kind={w.block ? 'block' : 'info'}>{w.text}</Notice></div>)}
       {error && <div style={{ gridColumn: '1 / -1' }}><Notice kind="block">{error}</Notice></div>}
       <div className="row" style={{ gridColumn: '1 / -1', justifyContent: 'flex-end' }}>
         <button type="button" className="btn btn-secondary" onClick={onDone}>Cancel</button>
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save entry'}</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || blocked}>{busy ? 'Saving…' : 'Save entry'}</button>
       </div>
     </form>
   );
