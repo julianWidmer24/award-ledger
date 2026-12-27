@@ -35,6 +35,14 @@ export function Dashboard({ go }: ScreenProps) {
     setSending(true);
     requestAnimationFrame(() => sendRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
+  // The "entries were returned" to-do opens the editor on the first returned entry.
+  const fixReturned = () => {
+    const i = s.entries.findIndex(e => e.status === 'returned' && !openRequestFor(s, { entryId: e.id }));
+    if (i < 0) return;
+    if (i >= 7) setShowAll(true);
+    setEditingId(s.entries[i].id);
+    requestAnimationFrame(() => document.getElementById('entry-' + s.entries[i].id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
   // A level card changes the target at once; the previous one stays one click away.
   const [levelUndo, setLevelUndo] = useState<{ from: LevelId; to: LevelId } | null>(null);
   const pickLevel = (id: LevelId) => {
@@ -138,14 +146,14 @@ export function Dashboard({ go }: ScreenProps) {
         ) : (
           <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
             {todo.map(task => (
-              <button key={task.id} className={`task${task.urgent ? ' today' : ''}`} onClick={() => task.id === 'send' ? startSend() : go(task.screen)} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', gridTemplateColumns: '1fr auto' }}>
+              <button key={task.id} className={`task${task.urgent ? ' today' : ''}`} onClick={() => task.id === 'send' ? startSend() : task.id === 'returned' ? fixReturned() : go(task.screen)} style={{ font: 'inherit', color: 'inherit', textAlign: 'left', gridTemplateColumns: '1fr auto' }}>
                 <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
                   <span style={{ fontSize: 14.5, fontWeight: 600 }}>{task.title}</span>
                   <span className="muted" style={{ fontSize: 12.5 }}>{task.sub}</span>
                 </span>
                 <span className="nowrap" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {task.urgent && <span className="tag tag-accent" style={{ fontWeight: 600 }}>Now</span>}
-                  <span className="text-muted small">{task.id === 'send' ? 'Start' : SCREEN_NAMES[task.screen]} →</span>
+                  <span className="text-muted small">{task.id === 'send' ? 'Start' : task.id === 'returned' ? 'Fix' : SCREEN_NAMES[task.screen]} →</span>
                 </span>
               </button>
             ))}
@@ -179,7 +187,7 @@ export function Dashboard({ go }: ScreenProps) {
                   const editable = (e.status === 'logged' || e.status === 'returned') && !openRequestFor(s, { entryId: e.id });
                   return (
                     <Fragment key={e.id}>
-                    <tr>
+                    <tr id={'entry-' + e.id} style={{ scrollMarginTop: 80 }}>
                       <td className="nowrap num">{date ? fmtDayMonth(date) : e.date}</td>
                       <td>{act?.name ?? '—'}{e.description && <div className="small muted">{e.description}</div>}</td>
                       <td className="text-muted">{act ? areaByKey(act.area).label : '—'}</td>

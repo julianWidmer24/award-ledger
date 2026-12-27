@@ -184,15 +184,39 @@ export interface Warning { text: string; block: boolean }
 
 export function logWarnings(form: LogForm, s: Snapshot, t: Timeline): Warning[] {
   const act = activityById(s, form.activityId);
-  const date = parseISODate(form.date);
   const w: Warning[] = [];
   if (!act) w.push({ text: 'Add an activity in this area first, so the hours have a validator to go with them.', block: true });
   if (form.paid) w.push({ text: 'Paid work never counts toward any program area. This session cannot be saved.', block: true });
   if (form.privateBiz && form.area === 'vps') w.push({ text: 'Volunteering at a private business does not count as Voluntary Public Service.', block: true });
+  w.push(...sessionWarnings(s, t, form.date, form.mins));
+  if (act && !act.validator_name) w.push({ text: 'This activity has no validator. You can save, but it cannot be sent for validation until a supervisor is added.', block: false });
+  return w;
+}
+
+/** One day's total above this gets a warning; above DAY_MAX_HOURS it is refused (also by the database). */
+export const DAY_WARN_HOURS = 12;
+export const DAY_MAX_HOURS = 24;
+/** Entries store hours to two decimals (numeric(5,2)), so 20 minutes is 0.33 h. */
+export const minsToHours = (mins: number) => Math.round(mins / 60 * 100) / 100;
+
+/** Date, duration and daily-total checks shared by the Log screen and the entry editor.
+ *  `editingId` is left out of the day's total, so an edited entry isn't counted twice. */
+export function sessionWarnings(s: Snapshot, t: Timeline, dateIso: string, mins: number, editingId?: string): Warning[] {
+  const w: Warning[] = [];
+  const date = parseISODate(dateIso);
   if (!date) w.push({ text: 'Pick the date of the session.', block: true });
   else if (date < t.registered) w.push({ text: `Hours before your registration date (${fmtDate(t.registered)}) do not count.`, block: true });
   else if (date > t.today) w.push({ text: 'Sessions can only be logged once they have happened.', block: true });
-  if (act && !act.validator_name) w.push({ text: 'This activity has no validator. You can save, but it cannot be sent for validation until a supervisor is added.', block: false });
+  if (!(mins >= 1)) { w.push({ text: 'Enter how long the session was.', block: true }); return w; }
+  if (mins > DAY_MAX_HOURS * 60) { w.push({ text: 'One session can’t be longer than 24 hours.', block: true }); return w; }
+  if (!date) return w;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const logged = r2(s.entries.filter(e => e.date === dateIso && e.id !== editingId).reduce((n, e) => n + Number(e.hours), 0));
+  const total = r2(logged + minsToHours(mins));
+  // Spell out the parts, so the total can't be mistaken for a double count.
+  const makes = logged > 0 ? `With ${logged} h already logged on ${fmtDate(date)}, this session makes ${total} h that day.` : `This session is ${total} h.`;
+  if (total > DAY_MAX_HOURS) w.push({ text: `${makes} One day can’t hold more than ${DAY_MAX_HOURS} hours.`, block: true });
+  else if (total > DAY_WARN_HOURS) w.push({ text: `${makes} More than ${DAY_WARN_HOURS} hours in one day is unusual, so double-check before saving.`, block: false });
   return w;
 }
 
