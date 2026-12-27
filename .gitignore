@@ -14,3 +14,5 @@ deno.lock
 tests/.print-out
 
 .DS_Store
+tests/.preview-out
+tests/.preview-shots

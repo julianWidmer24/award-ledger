@@ -40,7 +40,7 @@ export function Expedition({ go }: ScreenProps) {
       </div>
 
       {s.expeditionInvites.map(inv => (
-        <div key={inv.expedition.id} className="card" style={{ padding: 'var(--space-3) var(--space-4)', flexDirection: 'row', alignItems: 'center', gap: 'var(--space-3)', background: 'var(--color-accent-100)', flexWrap: 'wrap' }}>
+        <div key={inv.expedition.id} className="card" style={{ padding: 'var(--space-3) var(--space-4)', flexDirection: 'row', alignItems: 'center', gap: 'var(--space-3)', background: 'var(--raised)', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 200 }}>
             <div className="card-kicker">Invitation</div>
             <div style={{ fontWeight: 600 }}>{inv.invitedByName ?? 'A friend'} invited you to “{inv.expedition.name}”</div>
