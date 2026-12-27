@@ -116,12 +116,12 @@ export function Dashboard({ go }: ScreenProps) {
           <Bar value={g.pct} color="var(--color-accent-2)" />
           <p className="card-body plain">{g.text}</p>
         </div>
-        <div className="card pad" style={{ background: 'var(--color-accent-100)' }}>
+        <div className="card pad" style={{ background: 'var(--raised)' }}>
           <div className="card-kicker">Deadline · 24th birthday</div>
           {t.deadline ? (
             <>
               <div className="stat"><CountUp className="big" style={{ fontSize: 36 }} value={t.daysLeft} /><span className="muted">days left · {fmtDate(t.deadline)}</span></div>
-              <Bar value={t.timePct} track="var(--color-accent-200)" />
+              <Bar value={t.timePct} />
               <p className="card-body plain">{t.timePct}% of the window between registration and your 24th birthday has passed. Everything, including the expedition and advisor sign-off, must be complete by then.</p>
             </>
           ) : (

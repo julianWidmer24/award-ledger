@@ -73,7 +73,8 @@ export function Avatar({ name, url, size = 44, style, className = '' }: { name: 
 }
 
 export const paceColor = (onPace: boolean) => (onPace ? 'var(--color-accent-2-700)' : 'var(--color-bad)');
-export const ringColor = (onPace: boolean) => (onPace ? 'var(--color-accent-2)' : 'var(--color-accent)');
+/** Behind pace uses the warning color, always next to the words "Behind pace". */
+export const ringColor = (onPace: boolean) => (onPace ? 'var(--progress)' : 'var(--warn)');
 
 export const initialsOf = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?';
