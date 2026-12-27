@@ -1,7 +1,7 @@
 // The top of Home: headline, pill, the forest with the cabin and level icon, and the three jars.
 // Takes plain values only, so any state can be shown with made-up numbers.
 import { useRef, useState } from 'react';
-import type { LevelId } from '../data';
+import type { AreaKey, LevelId } from '../data';
 import type { JarModel, LevelCard as LevelCardModel } from '../homeModel';
 import { PHONE_LEVEL_AT, PhoneForest, PhoneLooseFireflies, WEB_JAR_AT, WEB_LEVEL_AT, WEB_STUMPS, WebForest, WebLooseFireflies } from './art';
 import { AreaPanel } from './AreaPanel';
@@ -23,6 +23,8 @@ export interface SceneProps {
   empty: boolean;
   onSettings: () => void;
   onLog: () => void;
+  /** The area just logged to, which glows once; `n` changes with every save so the same area can glow again. */
+  pulse?: { area: AreaKey; n: number } | null;
 }
 
 export function Scene(p: SceneProps) {
@@ -67,7 +69,8 @@ export function Scene(p: SceneProps) {
 
       <div className="scene-areas">
         {p.jars.map(j => (
-          <div key={j.key} className="scene-area">
+          <div key={j.key} className={`scene-area${p.pulse?.area === j.key ? ' just-saved' : ''}`}>
+            {p.pulse?.area === j.key && <span key={p.pulse.n} className="area-pulse" aria-hidden="true" />}
             {phone && <JarIcon area={j.key} pct={j.pct} glow={j.glow} />}
             <AreaPanel jar={j} hasDeadline={p.hasDeadline} onSettings={p.onSettings} />
           </div>

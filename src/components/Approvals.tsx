@@ -181,7 +181,7 @@ export function EntryEditor({ s, e, onDone }: { s: Snapshot; e: Entry; onDone: (
         </div>
       )}
       <Field label="Date"><input className="input" type="date" required value={f.date} max={toISODate(new Date())} min={s.profile.registered_on ?? undefined} onChange={x => setF({ ...f, date: x.target.value })} /></Field>
-      <div style={{ display: 'grid', gap: 5 }}>
+      <div style={{ display: 'grid', gap: 5, gridColumn: 'span 2' }}>
         <span className="label-sm" id={`dur-${e.id}`}>Duration</span>
         <DurationInput mins={f.mins} onChange={mins => setF(x => ({ ...x, mins }))} presets={false} labelledBy={`dur-${e.id}`} />
       </div>

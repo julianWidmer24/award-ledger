@@ -11,10 +11,10 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Screen entry: sections rise one after another */
-.screen > *, .log-layout > * { animation: rise .45s var(--ease-out) both; }
-.screen > :nth-child(1), .log-layout > :nth-child(1) { animation-delay: 0ms; }
-.screen > :nth-child(2), .log-layout > :nth-child(2) { animation-delay: 50ms; }
-.screen > :nth-child(3), .log-layout > :nth-child(3) { animation-delay: 100ms; }
+.screen > * { animation: rise .45s var(--ease-out) both; }
+.screen > :nth-child(1) { animation-delay: 0ms; }
+.screen > :nth-child(2) { animation-delay: 50ms; }
+.screen > :nth-child(3) { animation-delay: 100ms; }
 .screen > :nth-child(4) { animation-delay: 150ms; }
 .screen > :nth-child(5) { animation-delay: 200ms; }
 .screen > :nth-child(6) { animation-delay: 250ms; }

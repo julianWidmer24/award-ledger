@@ -2,7 +2,9 @@
 // Built only from what derive.ts already works out (areaProgress, ladder, gate), so the
 // numbers always match the rest of the app. Pure: no React, no network, so tests/home can check it.
 import { AREAS, type AreaKey, type Level } from './data';
-import { areaProgress, expeditionCredit, expeditionMeets, gate, hoursByArea, ladder, type Snapshot, type Timeline } from './derive';
+import type { Activity } from './types';
+import { areaProgress, expeditionCredit, expeditionMeets, gate, hoursByArea, ladder, logWarnings, sessionWarnings, type LogForm, type Snapshot, type Timeline, type Warning } from './derive';
+import { addDays, toISODate } from './lib/dates';
 
 /** Area names as Home writes them (sentence case, short). */
 export const HOME_AREA_NAME: Record<AreaKey, string> = { vps: 'Public service', pd: 'Personal development', pf: 'Physical fitness' };
@@ -141,3 +143,67 @@ export const pillText = (target: Level, earned: boolean) => earned ? `You earned
 /** One sentence describing the whole scene, for screen readers. */
 export const sceneLabel = (js: JarModel[]) =>
   'A cabin in the forest with three jars of fireflies. ' + js.map(j => `${j.name} ${j.done} of ${j.req} hours`).join(', ') + '.';
+
+// ─── Log hours (SPEC §5) ─────────────────────────────────────────────────────
+/** Newest first: by date, then by when it was typed in. */
+const newestFirst = <T extends { date: string; created_at: string }>(xs: T[]) =>
+  [...xs].sort((a, b) => (b.date + b.created_at).localeCompare(a.date + a.created_at));
+
+/** The area of the last entry, or Public service if there is none. */
+export function defaultArea(s: Snapshot): AreaKey {
+  const last = newestFirst(s.entries)[0];
+  return s.activities.find(a => a.id === last?.activity_id)?.area ?? 'vps';
+}
+
+/** The active activities in an area, most recently used first; never-used ones follow in the order they were added. */
+export function activitiesFor(s: Snapshot, area: AreaKey): Activity[] {
+  const lastUsed = new Map<string, string>();
+  for (const e of newestFirst(s.entries)) if (!lastUsed.has(e.activity_id)) lastUsed.set(e.activity_id, e.date + e.created_at);
+  const active = s.activities.filter(a => a.area === area && !a.archived);
+  return active
+    .map((a, i) => ({ a, i, used: lastUsed.get(a.id) ?? '' }))
+    .sort((x, y) => y.used.localeCompare(x.used) || x.i - y.i)
+    .map(x => x.a);
+}
+
+/** "Food bank — Alameda County" is "Food bank" in short messages. */
+export const activityShortName = (a: Pick<Activity, 'name'>) => a.name.split(' — ')[0];
+
+/** A new, empty log form: the given area (or the last entry's), its most recent activity, today, one hour. */
+export function freshLogForm(s: Snapshot, t: Timeline, area: AreaKey = defaultArea(s)): LogForm {
+  return { area, activityId: activitiesFor(s, area)[0]?.id ?? '', date: toISODate(t.today), mins: 60, desc: '', paid: false, privateBiz: false };
+}
+
+/** The dates the Date choices stand for, and the range the date picker allows. */
+export function logDates(t: Timeline) {
+  const today = toISODate(t.today), yesterday = toISODate(addDays(t.today, -1)), min = toISODate(t.registered);
+  return { today, yesterday, yesterdayOk: yesterday >= min, min, max: today };
+}
+
+/** The part of the log form a message is about. */
+export type LogField = 'activity' | 'date' | 'time' | 'checks';
+export type PlacedWarnings = Record<LogField, Warning[]> & { blocked: boolean };
+
+/**
+ * Every message logWarnings gives, sorted under the field it is about, so it can sit next to
+ * that field. Works by asking the same rule functions again with one thing changed, never by
+ * matching words, so a reworded message still lands in the right place:
+ *  - date: what sessionWarnings says about this date for a 1-minute session on an empty day
+ *  - time: the rest of what sessionWarnings says (length, and the day's total)
+ *  - checks: what goes away with "paid" and "private business" unticked
+ *  - activity: everything else (no activity in this area, no validator)
+ */
+export function placeWarnings(f: LogForm, s: Snapshot, t: Timeline): PlacedWarnings {
+  const all = logWarnings(f, s, t);
+  const texts = (ws: Warning[]) => new Set(ws.map(w => w.text));
+  const dateOnly = texts(sessionWarnings({ ...s, entries: [] }, t, f.date, 1));
+  const session = texts(sessionWarnings(s, t, f.date, f.mins));
+  const withoutChecks = texts(logWarnings({ ...f, paid: false, privateBiz: false }, s, t));
+  const out: PlacedWarnings = { activity: [], date: [], time: [], checks: [], blocked: all.some(w => w.block) };
+  for (const w of all) {
+    const field: LogField = session.has(w.text) ? (dateOnly.has(w.text) ? 'date' : 'time')
+      : !withoutChecks.has(w.text) ? 'checks' : 'activity';
+    out[field].push(w);
+  }
+  return out;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AREAS, type AreaKey } from '../data';
 import type { Activity } from '../types';
 import { errorMessage } from '../lib/supabase';
@@ -177,47 +177,71 @@ export function Logo({ size = 22, wordmark = true, style }: { size?: number; wor
   );
 }
 
-/** "45 m", "1 h", "1 h 20 m". */
+/** "45 min", "1 h", "1 h 20 min". */
 export const fmtMins = (m: number) => {
   const h = Math.floor(m / 60), r = Math.round(m % 60);
-  return h === 0 ? `${r} m` : r ? `${h} h ${r} m` : `${h} h`;
+  return h === 0 ? `${r} min` : r ? `${h} h ${r} min` : `${h} h`;
 };
 
-const DURATION_PRESETS: [number, string][] = [[30, '30 m'], [60, '1 h'], [90, '1.5 h'], [120, '2 h'], [240, '4 h']];
+const DURATION_PRESETS: [number, string][] = [[30, '30 min'], [60, '1 h'], [90, '1 h 30'], [120, '2 h'], [240, '4 h']];
 
-/** A session's length in minutes: preset chips plus "Other" with hour and minute boxes
- *  (or the boxes alone with `presets={false}`). An empty or unreadable value is NaN. */
+/** One press of a minus or plus button. Hours move by one and keep the minutes; minutes move to
+ *  the next multiple of 5 (37 → 40 or 35) and carry into the hours. Never below zero. */
+export function stepDuration(mins: number, part: 'h' | 'm', dir: 1 | -1): number {
+  const m = Number.isFinite(mins) ? Math.max(0, Math.round(mins)) : 0;
+  if (part === 'h') return Math.max(0, Math.min(24, Math.floor(m / 60) + dir)) * 60 + (m % 60);
+  return Math.max(0, dir > 0 ? Math.floor(m / 5) * 5 + 5 : Math.ceil(m / 5) * 5 - 5);
+}
+
+/** What the hour and minute boxes add up to, in minutes. Both empty, or anything unreadable, is NaN. */
+const boxesToMins = (h: string, m: string) => {
+  const hh = h.trim() === '' ? 0 : Number(h), mm = m.trim() === '' ? 0 : Number(m);
+  const ok = (h.trim() !== '' || m.trim() !== '') && Number.isFinite(hh) && Number.isFinite(mm) && hh >= 0 && mm >= 0;
+  return ok ? Math.round(hh * 60 + mm) : NaN;
+};
+const minsToBoxes = (m: number): [string, string] => Number.isFinite(m) ? [String(Math.floor(m / 60)), String(Math.round(m % 60))] : ['', ''];
+
+/** A session's length, kept in minutes: preset buttons plus "Other", which opens Hours and Minutes
+ *  with minus and plus buttons (or those alone with `presets={false}`, as in the entry editor).
+ *  Any whole minute can be typed. An empty or unreadable value is NaN. */
 export function DurationInput({ mins, onChange, presets = true, labelledBy }: { mins: number; onChange: (mins: number) => void; presets?: boolean; labelledBy?: string }) {
   const isPreset = presets && DURATION_PRESETS.some(([m]) => m === mins);
   const [other, setOther] = useState(!isPreset);
-  const split = (m: number) => Number.isFinite(m) ? [String(Math.floor(m / 60)), String(Math.round(m % 60))] : ['', ''];
-  const [[h, m], setHM] = useState(() => split(mins));
-  const typed = (nh: string, nm: string) => {
-    setHM([nh, nm]);
-    const hh = nh.trim() === '' ? 0 : Number(nh), mm = nm.trim() === '' ? 0 : Number(nm);
-    const ok = (nh.trim() !== '' || nm.trim() !== '') && Number.isFinite(hh) && Number.isFinite(mm) && hh >= 0 && mm >= 0;
-    onChange(ok ? Math.round(hh * 60 + mm) : NaN);
+  const [[h, m], setHM] = useState(() => minsToBoxes(mins));
+  const ids = useId();
+  // Keep the boxes in step when the minutes change from outside (a preset, a restored draft).
+  const shown = boxesToMins(h, m);
+  useEffect(() => {
+    if (!(Number.isNaN(mins) && Number.isNaN(shown)) && shown !== mins) setHM(minsToBoxes(mins));
+  }, [mins]);  // only outside changes; typing sets both
+  const typed = (nh: string, nm: string) => { setHM([nh, nm]); onChange(boxesToMins(nh, nm)); };
+  const step = (part: 'h' | 'm', dir: 1 | -1) => { const next = stepDuration(mins, part, dir); setHM(minsToBoxes(next)); onChange(next); };
+
+  const stepper = (part: 'h' | 'm') => {
+    const hours = part === 'h', word = hours ? 'Hours' : 'Minutes';
+    return (
+      <div className="dur-field">
+        <label className="label-sm" htmlFor={ids + part}>{word}</label>
+        <div className="stepper">
+          <button type="button" className="stepper-btn" onClick={() => step(part, -1)} aria-label={hours ? 'One hour less' : '5 minutes less'}>−</button>
+          <input id={ids + part} className="stepper-input num" type="number" inputMode="numeric" min={0} step={1} value={hours ? h : m} placeholder="0"
+            onChange={e => (hours ? typed(e.target.value, m) : typed(h, e.target.value))} />
+          <button type="button" className="stepper-btn" onClick={() => step(part, 1)} aria-label={hours ? 'One hour more' : '5 minutes more'}>+</button>
+        </div>
+      </div>
+    );
   };
-  const boxes = (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <input className="input" type="number" inputMode="numeric" min={0} max={24} step={1} aria-label="Hours" value={h} placeholder="0"
-        onChange={e => typed(e.target.value, m)} style={{ width: 76, minHeight: 44 }} />
-      <span className="small muted">h</span>
-      <input className="input" type="number" inputMode="numeric" min={0} max={59} step={1} aria-label="Minutes" value={m} placeholder="0"
-        onChange={e => typed(h, e.target.value)} style={{ width: 76, minHeight: 44 }} />
-      <span className="small muted">min</span>
-    </div>
-  );
+  const boxes = <div className="dur-steppers">{stepper('h')}{stepper('m')}</div>;
   if (!presets) return <div role="group" aria-labelledby={labelledBy}>{boxes}</div>;
   return (
-    <div style={{ display: 'grid', gap: 6 }}>
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} role="group" aria-labelledby={labelledBy}>
+    <div className="dur">
+      <div className="dur-presets" role="group" aria-labelledby={labelledBy}>
         {DURATION_PRESETS.map(([pm, label]) => (
-          <button key={pm} type="button" aria-pressed={!other && pm === mins} className={`chip${!other && pm === mins ? ' on' : ''}`} style={{ flex: 1, padding: 0, fontSize: 12 }}
-            onClick={() => { setOther(false); setHM(split(pm)); onChange(pm); }}>{label}</button>
+          <button key={pm} type="button" aria-pressed={!other && pm === mins} className={`chip${!other && pm === mins ? ' on' : ''}`}
+            onClick={() => { setOther(false); setHM(minsToBoxes(pm)); onChange(pm); }}>{label}</button>
         ))}
-        <button type="button" aria-pressed={other} className={`chip${other ? ' on' : ''}`} style={{ flex: 1, padding: '0 6px', fontSize: 12 }}
-          onClick={() => { setOther(true); setHM(split(mins)); }}>Other</button>
+        <button type="button" aria-pressed={other} aria-expanded={other} className={`chip${other ? ' on' : ''}`}
+          onClick={() => { setOther(true); setHM(minsToBoxes(mins)); }}>Other</button>
       </div>
       {other && boxes}
     </div>

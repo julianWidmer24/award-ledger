@@ -121,7 +121,9 @@ cd tests && npm install && npm test
 
 `tests/book/` checks the record book contents against a complete and an incomplete made-up participant (`tests/print/fixtures.ts`). To see them printed, run `tests/print/print.sh`: it builds a page with both and prints them to `tests/.print-out/complete.pdf` and `incomplete.pdf` with headless Chrome. No account or database is involved.
 
-`tests/preview/shots.sh` builds the real app with the store swapped for the same made-up participant and takes screenshots of every screen at 390, 800 and 1360px wide (`tests/.preview-shots/`). `STATE=refresh-error`, `loading` or `signed-out` shows the frame's other states. `QUERY="level=gm"` picks the target level (also `birthday=none`, `entries=none`, and `click=<selector>` to photograph something opened, e.g. `click=.pace-line`). It never touches Supabase.
+`tests/preview/shots.sh` builds the real app with the store swapped for the same made-up participant and takes screenshots of every screen at 390, 800 and 1360px wide (`tests/.preview-shots/`). `STATE=refresh-error`, `loading` or `signed-out` shows the frame's other states. `QUERY="level=gm"` picks the target level (also `birthday=none`, `entries=none`, `entries=logged` for editable entries, `activities=none`, `fail=save` to make saving fail as if offline, and `click=<selector>` to photograph something opened, e.g. `click=.pace-line` or `click=.log-save`). Saving and Undo change the made-up entries, so the jars move. Screenshots are taken with reduced motion, so every animation has finished. It never touches Supabase.
+
+`tests/home/` checks the Home numbers and the Log hours rules (which messages block Save, and which field each sits next to). `tests/log/` runs the real Log hours panel in jsdom, a pretend browser: one entry per double click, nothing lost when saving fails or the panel closes, focus returned, and Undo. Testing Library there uses the app's own React (`tests/.npmrc` keeps npm from installing a second copy).
 
 The Edge Function's own logic is tested with [Deno](https://deno.com) against a fake Supabase on localhost, with email in log mode:
 

@@ -68,8 +68,8 @@ const EXTRA: Item[] = [
 const MORE: Item[] = [MAIN[2], MAIN[4], ...EXTRA];
 
 const hrefFor = (s: Screen) => (s === 'dash' ? '#' : `#/${s}`);
-/** Friends stays highlighted on a friend's profile. */
-const isCurrent = (item: Screen, screen: Screen) => item === screen || (item === 'friends' && screen === 'friend');
+/** Friends stays highlighted on a friend's profile, and Home under the Log hours panel. */
+const isCurrent = (item: Screen, screen: Screen) => item === screen || (item === 'friends' && screen === 'friend') || (item === 'dash' && screen === 'log');
 
 export interface FrameProps {
   screen: Screen;
