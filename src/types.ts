@@ -69,7 +69,7 @@ export interface ApprovalItem {
   id: string;
   entry_id: string | null;
   goal_id: string | null;
-  snapshot: { date?: string; hours?: number; activity?: string; area?: string; description?: string | null; title?: string; text?: string; version?: number };
+  snapshot: { activity_id?: string; date?: string; hours?: number; activity?: string; area?: string; description?: string | null; title?: string; text?: string; version?: number };
   decision: 'approved' | 'returned' | null;
   note: string | null;
   decided_at: string | null;

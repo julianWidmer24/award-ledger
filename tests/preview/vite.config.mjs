@@ -21,4 +21,5 @@ const swap = {
   },
 };
 
-export default { root: here, base: './', plugins: [swap, react()], build: { outDir: fileURLToPath(new URL('../.preview-out', import.meta.url)), emptyOutDir: true } };
+// publicDir: the app's own public/ folder (logo, icons), which Vite would otherwise look for under tests/preview.
+export default { root: here, base: './', publicDir: resolve(here, '../../public'), plugins: [swap, react()], build: { outDir: fileURLToPath(new URL('../.preview-out', import.meta.url)), emptyOutDir: true } };

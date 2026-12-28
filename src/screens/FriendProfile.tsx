@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { ScreenProps } from '../App';
-import { AREAS, ENTRY_STATUS, GOAL_AREAS, GOAL_STATUS, areaByKey, levelById } from '../data';
+import { AREAS, GOAL_AREAS, areaByKey, levelById } from '../data';
 import { fmtDayMonth, fmtISO, fmtMonth, parseISODate } from '../lib/dates';
 import { useStore } from '../store';
+import { friendEntryStatus, goalStatusLabel } from '../homeModel';
 import { Avatar, Bar, Notice, ringColor } from '../components/ui';
 import { errorMessage } from '../lib/supabase';
 import type { FriendProfile } from '../types';
@@ -71,7 +72,7 @@ export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: 
                 {GOAL_AREAS.map(ga => {
                   const g = fp.goals!.find(x => x.area === ga.key);
                   if (!g) return null;
-                  const [st, cls] = GOAL_STATUS[g.status];
+                  const [st, cls] = goalStatusLabel(g.status);
                   return (
                     <div key={ga.key} className="card" style={{ background: 'var(--color-bg)', padding: 'var(--space-3) var(--space-4)', gap: 6 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span className="card-kicker">{ga.name}</span><span className={`tag ${cls}`}>{st}</span></div>
@@ -95,13 +96,13 @@ export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: 
                   <tbody>
                     {fp.entries!.map(e => {
                       const d = parseISODate(e.date);
-                      const [label, cls] = ENTRY_STATUS[e.status];
+                      const st = friendEntryStatus(e.status);
                       return (
                         <tr key={e.id}>
                           <td className="nowrap num">{d ? fmtDayMonth(d) : e.date}</td>
                           <td>{e.activity ?? <span className="muted">{areaByKey(e.area).name}</span>}{e.activity && <div className="small muted">{areaByKey(e.area).label}</div>}</td>
                           <td className="num" style={{ textAlign: 'right' }}>{e.hours}</td>
-                          <td><span className={`tag ${cls}`}>{label}</span></td>
+                          <td><span className={`tag status-${st.tone}`}>{st.words}</span></td>
                         </tr>
                       );
                     })}

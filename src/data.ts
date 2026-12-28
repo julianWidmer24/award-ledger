@@ -46,13 +46,6 @@ export const GOAL_STATUS: Record<'draft' | 'awaiting' | 'signed' | 'returned', [
   returned: ['Returned by advisor', 'tag-accent'],
 };
 
-export const ENTRY_STATUS: Record<'logged' | 'sent' | 'validated' | 'returned', [string, string]> = {
-  logged: ['Logged', 'tag-neutral'],
-  sent: ['Sent for validation', 'tag-accent'],
-  validated: ['Validated', 'tag-accent-2'],
-  returned: ['Returned', 'tag-accent'],
-};
-
 export const SHARE: [ShareKey, string, string][] = [
   ['hours', 'Hours per area', 'Totals against your target level'],
   ['target', 'Target level and pace', 'On pace / behind, no numbers behind it'],

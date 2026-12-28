@@ -116,7 +116,7 @@ describe.each(['bc', 'bm', 'gm'] as LevelId[])('same numbers as the old dashboar
       const earned = ladder(s, t).find(l => l.id === level)!.earned;
       const card = levelCard(s, target, t);
       expect(card.earned).toBe(earned);
-      expect(pillText(target, card.earned)).toBe(earned ? `You earned the ${target.name}` : `Working toward the ${target.name}`);
+      expect(pillText(target, card.earned)).toBe(earned ? `Every requirement met for the ${target.name}` : `Working toward the ${target.name}`);
     });
   }
 });
@@ -138,7 +138,7 @@ describe('level card', () => {
     const s = at(completeSnapshot(), 'sc');
     const t = timeline(s.profile);
     const won = levelCard(s, levelById('sc'), t);
-    expect(won).toMatchObject({ earned: true, hoursLeft: null, title: 'You earned the Silver Certificate' });
+    expect(won).toMatchObject({ earned: true, hoursLeft: null, title: "You've met every requirement for the Silver Certificate" });
 
     // Same hours with no trip: every hour is in, but the level is not earned, so no celebration.
     const noTrip: Snapshot = { ...s, expeditions: [] };

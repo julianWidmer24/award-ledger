@@ -10,6 +10,7 @@ import { Onboarding } from './onboarding/Onboarding';
 import { Setup } from './screens/Setup';
 import { Dashboard } from './screens/Dashboard';
 import { Goals } from './screens/Goals';
+import { isGoalArea } from './homeModel';
 import { Expedition } from './screens/Expedition';
 import { Friends } from './screens/Friends';
 import { RecordBook } from './screens/RecordBook';
@@ -126,7 +127,7 @@ function Shell() {
       {(screen === 'dash' || screen === 'log') && (
         <Dashboard go={go} log={screen === 'log' ? { area: isArea(param) ? param : undefined } : null} onCloseLog={() => replace('dash')} />
       )}
-      {screen === 'goals' && <Goals go={go} />}
+      {screen === 'goals' && <Goals go={go} area={isGoalArea(param) ? param : undefined} />}
       {screen === 'exp' && <Expedition go={go} />}
       {screen === 'friends' && <Friends go={go} shareParam={param} />}
       {screen === 'friend' && <FriendProfileScreen go={go} friendId={param ?? ''} />}
