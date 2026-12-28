@@ -1,10 +1,10 @@
 // What the Home screen shows: the headline, one jar per area, the level card.
 // Built only from what derive.ts already works out (areaProgress, ladder, gate), so the
 // numbers always match the rest of the app. Pure: no React, no network, so tests/home can check it.
-import { AREAS, type AreaKey, type Level } from './data';
-import type { Activity } from './types';
-import { areaProgress, expeditionCredit, expeditionMeets, gate, hoursByArea, ladder, logWarnings, sessionWarnings, type LogForm, type Snapshot, type Timeline, type Warning } from './derive';
-import { addDays, toISODate } from './lib/dates';
+import { AREAS, GOAL_AREAS, GOAL_STATUS, type AreaKey, type GoalArea, type Level } from './data';
+import type { Activity, ApprovalRequest, Entry, EntryStatus } from './types';
+import { activityById, areaProgress, decisionFor, expeditionCredit, expeditionMeets, expeditionSummary, gate, hoursByArea, isSelfReported, ladder, logWarnings, openRequestFor, sessionWarnings, type DerivedTask, type LogForm, type Snapshot, type Timeline, type Warning } from './derive';
+import { addDays, addMonths, fmtDate, toISODate } from './lib/dates';
 
 /** Area names as Home writes them (sentence case, short). */
 export const HOME_AREA_NAME: Record<AreaKey, string> = { vps: 'Public service', pd: 'Personal development', pf: 'Physical fitness' };
@@ -128,7 +128,7 @@ export function levelCard(s: Snapshot, target: Level, t: Timeline): LevelCard {
     .map(a => `${fmtHours(a.remaining)} ${HOME_AREA_NAME[a.key].toLowerCase()}`);
   const g = gate(target, t);
   return {
-    title: earned ? `You earned the ${target.name}` : target.name,
+    title: earned ? `You've met every requirement for the ${target.name}` : target.name,
     earned,
     hoursLeft: left.length ? list(left) : null,
     expedition: { needed: target.expText, met: expeditionMeets(target, expeditionCredit(s)) },
@@ -137,8 +137,8 @@ export function levelCard(s: Snapshot, target: Level, t: Timeline): LevelCard {
   };
 }
 
-/** The pill under the headline. Celebrates only what ladder() says is earned. */
-export const pillText = (target: Level, earned: boolean) => earned ? `You earned the ${target.name}` : `Working toward the ${target.name}`;
+/** The pill under the headline. Says only that the requirements are met: the Congressional Award office decides the award. */
+export const pillText = (target: Level, earned: boolean) => earned ? `Every requirement met for the ${target.name}` : `Working toward the ${target.name}`;
 
 /** One sentence describing the whole scene, for screen readers. */
 export const sceneLabel = (js: JarModel[]) =>
@@ -206,4 +206,194 @@ export function placeWarnings(f: LogForm, s: Snapshot, t: Timeline): PlacedWarni
     out[field].push(w);
   }
   return out;
+}
+
+// ─── Entry status words (SPEC §7): one helper for Home, Entries and friends' profiles ───
+export type StatusTone = 'ready' | 'waiting' | 'done' | 'problem' | 'plain';
+export interface StatusWords { words: string; tone: StatusTone }
+
+export function entryStatus(s: Snapshot, e: Entry): StatusWords {
+  const act = activityById(s, e.activity_id);
+  switch (e.status) {
+    case 'logged': return act?.validator_name ? { words: 'Ready to send', tone: 'ready' } : { words: 'Needs a validator', tone: 'problem' };
+    case 'sent': {
+      const open = openRequestFor(s, { entryId: e.id });
+      return open ? { words: `With ${open.approver_name ?? act?.validator_name ?? open.approver_email}`, tone: 'waiting' } : { words: 'Not emailed yet', tone: 'problem' };
+    }
+    case 'validated': return isSelfReported(e) ? { words: 'Self-reported', tone: 'plain' } : { words: 'Confirmed', tone: 'done' };
+    case 'returned': return { words: 'Sent back', tone: 'problem' };
+  }
+}
+
+/** On a friend's profile the validator is private, so no names. */
+export function friendEntryStatus(status: EntryStatus): StatusWords {
+  return status === 'logged' ? { words: 'Logged', tone: 'plain' }
+    : status === 'sent' ? { words: 'Waiting for approval', tone: 'waiting' }
+    : status === 'validated' ? { words: 'Confirmed', tone: 'done' }
+    : { words: 'Sent back', tone: 'problem' };
+}
+
+/** Hours as stored: up to two decimals, no trailing zeros (2.62, 1.5, 3). */
+export const fmtStoredHours = (h: number) => String(Math.round(Number(h) * 100) / 100);
+
+/** Why an entry can't be edited, or null if it can. */
+export function entryLock(s: Snapshot, e: Entry): string | null {
+  const open = openRequestFor(s, { entryId: e.id });
+  if (open) return `Locked while ${open.approver_name ?? open.approver_email} checks it. Cancel the request under This week to change it.`;
+  if (e.status === 'logged' || e.status === 'returned') return null;
+  if (e.status === 'sent') return 'Marked sent before email approvals. Send it by email from This week to have it confirmed.';
+  return isSelfReported(e) ? 'Self-reported as confirmed, so it can’t be changed here.' : 'Confirmed by the validator, so it can’t be changed.';
+}
+
+/** The validator's note on a returned entry, if they left one. */
+export const returnNote = (s: Snapshot, e: Entry) => e.status === 'returned' ? decisionFor(s, e.approval_item_id)?.item.note ?? null : null;
+
+/**
+ * Whether a returned entry has been changed since the validator sent it back. The request kept a copy
+ * of exactly what they were shown, and a sent entry is locked, so any difference is an edit made after
+ * it came back. With no copy to compare (older data), it counts as not fixed. Other statuses: true.
+ */
+export function fixedSinceReturn(s: Snapshot, e: Entry): boolean {
+  if (e.status !== 'returned') return true;
+  const shown = decisionFor(s, e.approval_item_id)?.item.snapshot;
+  if (!shown?.date) return false;
+  return shown.date !== e.date
+    || Number(shown.hours) !== Number(e.hours)
+    || (shown.description ?? '') !== (e.description ?? '')
+    || (!!shown.activity_id && shown.activity_id !== e.activity_id);
+}
+
+/** A goal's status on screen. The printed record book keeps its own wording (GOAL_STATUS). */
+export const goalStatusLabel = (status: keyof typeof GOAL_STATUS): [string, string] =>
+  status === 'returned' ? ['Sent back by advisor', 'tag-accent'] : GOAL_STATUS[status];
+
+// ─── This week (SPEC §6) ─────────────────────────────────────────────────────
+export interface TaskPlan {
+  /** The large card: the first urgent task, or the first task. */
+  next: DerivedTask | null;
+  /** Everything else that has a button, in order (the page shows three, then Show all). */
+  after: DerivedTask[];
+  /** Trip invitations, shown under Requests to answer. */
+  invites: DerivedTask[];
+  /** Goals waiting on the advisor, shown under Waiting on someone. */
+  signing: DerivedTask[];
+}
+
+export function planTasks(todo: DerivedTask[]): TaskPlan {
+  const invites = todo.filter(t => t.id.startsWith('inv-'));
+  const signing = todo.filter(t => t.id.startsWith('sign-'));
+  const doable = todo.filter(t => !invites.includes(t) && !signing.includes(t));
+  const next = doable.find(t => t.urgent) ?? doable[0] ?? null;
+  return { next, after: doable.filter(t => t !== next), invites, signing };
+}
+
+/** What a task's button says and does. */
+export type TaskAction =
+  | { kind: 'send'; label: 'Send shifts' }
+  | { kind: 'fix'; label: 'Fix entry' }
+  | { kind: 'validator'; label: 'Add validator'; activityId: string }
+  | { kind: 'goals'; label: 'Write goal' | 'Revise goal'; area: GoalArea }
+  | { kind: 'log'; label: 'Log hours'; area: AreaKey }
+  | { kind: 'exp'; label: 'Plan trip' };
+
+export function taskAction(task: DerivedTask): TaskAction | null {
+  const [kind, ...rest] = task.id.split('-');
+  const param = rest.join('-');
+  switch (kind) {
+    case 'send': return { kind: 'send', label: 'Send shifts' };
+    case 'returned': return { kind: 'fix', label: 'Fix entry' };
+    case 'val': return { kind: 'validator', label: 'Add validator', activityId: param };
+    case 'goal': return { kind: 'goals', label: 'Write goal', area: param as GoalArea };
+    case 'ret': return { kind: 'goals', label: 'Revise goal', area: param as GoalArea };
+    case 'pace': return { kind: 'log', label: 'Log hours', area: param as AreaKey };
+    case 'exp': return { kind: 'exp', label: 'Plan trip' };
+    default: return null;   // inv-* and sign-* have their own places
+  }
+}
+
+/** Where a task's button goes, in one word for the row ("Goals", "Expedition"). */
+export const taskWhere = (a: TaskAction | null) =>
+  !a ? '' : a.kind === 'goals' ? 'Goals' : a.kind === 'exp' ? 'Expedition' : a.kind === 'log' ? 'Log hours' : a.kind === 'validator' ? 'Activities' : a.kind === 'fix' ? 'Entries' : 'Send';
+
+/**
+ * The task the person just acted on, if it is gone now; otherwise null. Only the task they
+ * acted on counts, so one that vanished for another reason (a cancelled request, a changed
+ * level, an archived activity, a new day) is never celebrated, and a partial send, which
+ * leaves the task with a smaller count, isn't either.
+ */
+export const finishedTask = (actedOn: string | null, nowIds: string[]) =>
+  actedOn && !nowIds.includes(actedOn) ? actedOn : null;
+
+export interface TimelineRow { label: string; value: string }
+
+/** Your timeline: days to the 24th birthday, the earliest award date, the expedition. */
+export function timelineRows(s: Snapshot, target: Level, t: Timeline): TimelineRow[] {
+  const exp = expeditionSummary(s, target);
+  const gateDate = addMonths(t.registered, target.months);
+  return [
+    { label: 'Days until your 24th birthday', value: t.deadline ? `${t.daysLeft} (${fmtDate(t.deadline)})` : 'Add your birthday in Settings' },
+    { label: `Earliest award date for the ${target.name}`, value: t.monthsElapsed >= target.months ? `Reached on ${fmtDate(gateDate)}` : fmtDate(gateDate) },
+    { label: 'Expedition', value: exp.status === 'Missing' ? 'Not planned yet' : `${exp.name}: ${exp.status.toLowerCase()}` },
+  ];
+}
+
+// ─── Waiting on someone ──────────────────────────────────────────────────────
+export interface WaitingRow { request: ApprovalRequest; text: string; sent: string; expired: boolean }
+
+/** Open approval requests, expired links first, in words. */
+export function waitingRows(s: Snapshot, now = new Date()): WaitingRow[] {
+  return s.approvals
+    .filter(r => r.status === 'sent' || r.status === 'sending')
+    .map(r => {
+      const expired = !!r.expires_at && new Date(r.expires_at) < now;
+      const name = r.approver_name ?? r.approver_email;
+      let text: string;
+      if (r.kind === 'goal') {
+        const it = r.items[0]?.snapshot;
+        text = `${name} is reviewing your goal${it?.title ? `, “${it.title}”` : ''}${it?.version ? ` (version ${it.version})` : ''}`;
+      } else {
+        // The entry as it is now, else the copy sent in the email.
+        const entryOf = (i: ApprovalRequest['items'][number]) => s.entries.find(e => e.id === i.entry_id);
+        const n = r.items.length, hours = fmtStoredHours(r.items.reduce((h, i) => h + Number(entryOf(i)?.hours ?? i.snapshot.hours ?? 0), 0));
+        const actName = (i: ApprovalRequest['items'][number]) => { const e = entryOf(i); return (e ? activityById(s, e.activity_id)?.name : i.snapshot.activity)?.split(' — ')[0]; };
+        const acts = [...new Set(r.items.map(actName).filter(Boolean))];
+        text = `${name} is checking ${n} ${n === 1 ? 'session' : 'sessions'} (${hours} h)${acts.length === 1 ? ` of ${acts[0]}` : ''}`;
+      }
+      const when = (iso: string | null) => (iso ? fmtDate(new Date(iso)) : '—');
+      const sent = expired
+        ? `The link expired on ${when(r.expires_at)}. Resend it or cancel the request.`
+        : `Sent ${when(r.sent_at)} · link works until ${when(r.expires_at)}`;
+      return { request: r, text, sent, expired };
+    })
+    .sort((a, b) => Number(b.expired) - Number(a.expired));
+}
+
+export const isGoalArea = (x: string | undefined): x is GoalArea => GOAL_AREAS.some(g => g.key === x);
+
+// ─── Levels tab ──────────────────────────────────────────────────────────────
+export interface LevelRow {
+  id: Level['id']; name: string; isTarget: boolean; met: boolean;
+  hours: string; expedition: string; months: string;
+  /** What is still missing, or that every requirement is met (never that it was awarded). */
+  status: string;
+}
+
+export function levelRows(s: Snapshot, t: Timeline): LevelRow[] {
+  const done = hoursByArea(s);
+  return ladder(s, t).map(l => {
+    const missing: string[] = [];
+    for (const a of AREAS) {
+      const left = l[a.key] - done[a.key];
+      if (left > EPS) missing.push(`${fmtHours(left)} h ${HOME_AREA_NAME[a.key].toLowerCase()}`);
+    }
+    if (!l.expMet) missing.push(`an expedition of ${l.expText}`);
+    const monthsLeft = Math.max(0, l.months - t.monthsElapsed);
+    if (monthsLeft) missing.push(`${monthsLeft} more ${monthsLeft === 1 ? 'month' : 'months'} since registration`);
+    return {
+      id: l.id, name: l.name, isTarget: l.isTarget, met: l.earned,
+      hours: `${l.vps} public service, ${l.pd} personal development, ${l.pf} physical fitness`,
+      expedition: l.expText, months: l.months ? `${l.months} months after registration` : 'No waiting time',
+      status: l.earned ? `You've met every requirement for the ${l.name}` : `Still to do: ${list(missing)}`,
+    };
+  });
 }

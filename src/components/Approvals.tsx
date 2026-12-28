@@ -4,15 +4,14 @@ import { areaByKey } from '../data';
 import { activityById, decisionFor, editedHours, isSelfReported, openRequestFor, sendableEntries, sessionWarnings, timeline, type Snapshot } from '../derive';
 import { fmtDate, fmtDayMonth, parseISODate, toISODate } from '../lib/dates';
 import { emailIn, isEmail } from '../lib/email';
+import { entryStatus, fixedSinceReturn, fmtStoredHours } from '../homeModel';
 import { useStore } from '../store';
-import type { ApprovalRequest, Entry, SendResult } from '../types';
+import type { Entry, SendResult } from '../types';
 import { DurationInput, Field, Notice, useAsync } from './ui';
 
 const stamp = (iso: string | null | undefined) => (iso ? fmtDate(new Date(iso)) : '—');
-const expired = (r: ApprovalRequest) => !!r.expires_at && new Date(r.expires_at) < new Date();
-const who = (r: ApprovalRequest) => r.approver_name ? `${r.approver_name} (${r.approver_email})` : r.approver_email;
 
-function ResultNotices({ result }: { result: SendResult }) {
+export function ResultNotices({ result }: { result: SendResult }) {
   return (
     <>
       {result.sent.map(r => <Notice key={'s' + r.approver_email} kind="ok">Emailed {r.approver_email} ({r.items} {r.items === 1 ? 'item' : 'items'}).</Notice>)}
@@ -22,10 +21,11 @@ function ResultNotices({ result }: { result: SendResult }) {
 }
 
 /** Pick entries, fill in any missing validator emails, and send one email per validator. */
-export function SendPanel({ s, onClose }: { s: Snapshot; onClose: () => void }) {
+export function SendPanel({ s, onClose, only }: { s: Snapshot; onClose: () => void; /** Tick just these (Send again); the rest stay listed, unticked. */ only?: string[] }) {
   const { api, session } = useStore();
   const sendable = useMemo(() => sendableEntries(s), [s]);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(sendable.map(e => e.id)));
+  // A returned entry starts unticked until it has been changed since it came back.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(sendable.filter(e => (!only || only.includes(e.id)) && fixedSinceReturn(s, e)).map(e => e.id)));
   const byActivity = useMemo(() => {
     const m = new Map<string, Entry[]>();
     for (const e of sendable) m.set(e.activity_id, [...(m.get(e.activity_id) ?? []), e]);
@@ -71,7 +71,7 @@ export function SendPanel({ s, onClose }: { s: Snapshot; onClose: () => void }) 
         <button type="button" className="link-btn small" onClick={onClose}>Close</button>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        Each validator gets one email with a link. They approve or return each session themselves, and you'll see their answer here.
+        Each validator gets one email with a link. They approve or send back each session themselves, and you'll see their answer here.
         Sent entries are locked until they answer or you cancel.
       </p>
       {sendable.length === 0 && <Notice>Nothing to send right now.</Notice>}
@@ -84,13 +84,20 @@ export function SendPanel({ s, onClose }: { s: Snapshot; onClose: () => void }) 
               <input className="input" type="email" value={emails[act.id] ?? ''} onChange={e => setEmails(x => ({ ...x, [act.id]: e.target.value }))} placeholder="name@organization.org" required />
             </Field>
           )}
-          {entries.map(e => (
-            <label key={e.id} className="row small" style={{ gap: 8 }}>
-              <input type="checkbox" className="checkbox" checked={picked.has(e.id)} onChange={() => toggle(e.id)} />
-              <span className="num">{fmtDayMonth(parseISODate(e.date)!)}</span> · {e.hours} h{e.description ? ` · ${e.description}` : ''}
-              {e.status === 'returned' && <span className="tag tag-accent">Returned</span>}
-            </label>
-          ))}
+          {entries.map(e => {
+            const st = entryStatus(s, e);
+            const unfixed = !fixedSinceReturn(s, e);
+            return (
+              <div key={e.id} className="send-pick">
+                <label className="row small" style={{ gap: 8 }}>
+                  <input type="checkbox" className="checkbox" checked={picked.has(e.id)} onChange={() => toggle(e.id)} aria-describedby={unfixed ? 'unfixed-' + e.id : undefined} />
+                  <span className="num">{fmtDayMonth(parseISODate(e.date)!)}</span> · {fmtStoredHours(e.hours)} h{e.description ? ` · ${e.description}` : ''}
+                  {e.status === 'returned' && <span className={`tag status-${st.tone}`}>{st.words}</span>}
+                </label>
+                {unfixed && <div id={'unfixed-' + e.id} className="send-pick-hint small">Fix this before sending it again</div>}
+              </div>
+            );
+          })}
         </div>
       ))}
       {noValidator > 0 && <Notice>{noValidator} logged {noValidator === 1 ? 'entry has' : 'entries have'} no validator yet. Add one to the activity in Settings to send {noValidator === 1 ? 'it' : 'them'}.</Notice>}
@@ -99,46 +106,6 @@ export function SendPanel({ s, onClose }: { s: Snapshot; onClose: () => void }) 
         {busy ? 'Sending…' : `Email ${new Set(chosen.map(e => activityById(s, e.activity_id)?.validator_email ?? e.activity_id)).size === 1 ? 'validator' : 'validators'} (${chosen.length} ${chosen.length === 1 ? 'entry' : 'entries'})`}
       </button>
     </form>
-  );
-}
-
-/** Requests still waiting, with resend and cancel, and the latest answers. */
-export function ApprovalRequests({ s }: { s: Snapshot }) {
-  const { api } = useStore();
-  const { busy, error, run } = useAsync();
-  const [result, setResult] = useState<SendResult | null>(null);
-  const open = s.approvals.filter(r => r.status === 'sent');
-  const answered = s.approvals.filter(r => r.status === 'completed').slice(0, 3);
-  if (!open.length && !answered.length) return null;
-  const label = (r: ApprovalRequest) => r.kind === 'goal'
-    ? `${r.items[0]?.snapshot.title || 'Goal'} (v${r.items[0]?.snapshot.version ?? 1})`
-    : `${r.items.length} ${r.items.length === 1 ? 'session' : 'sessions'}, ${Math.round(r.items.reduce((n, i) => n + (i.snapshot.hours ?? 0), 0) * 100) / 100} h`;
-  return (
-    <div className="card pad" style={{ gap: 'var(--space-2)' }}>
-      <div className="card-kicker">Approvals</div>
-      {open.map(r => (
-        <div key={r.id} className="row" style={{ justifyContent: 'space-between', fontSize: 13.5 }}>
-          <span>
-            <strong>{label(r)}</strong> · waiting on {who(r)}
-            <div className="small muted">Sent {stamp(r.sent_at)} · {expired(r) ? 'link expired, resend or cancel' : `link expires ${stamp(r.expires_at)}`}</div>
-          </span>
-          <span className="row" style={{ gap: 8 }}>
-            <button className="link-btn small" disabled={busy} onClick={() => void run(async () => setResult(await api.resendApproval(r.id)))}>Resend</button>
-            <button className="link-btn small" disabled={busy} onClick={() => { if (confirm('Cancel this request? The link stops working and the items unlock.')) void run(() => api.cancelApproval(r.id)); }}>Cancel</button>
-          </span>
-        </div>
-      ))}
-      {answered.map(r => {
-        const ok = r.items.filter(i => i.decision === 'approved').length, back = r.items.length - ok;
-        return (
-          <div key={r.id} className="small" style={{ color: 'var(--color-neutral-700)' }}>
-            {r.responder_name} ({r.approver_email}) answered {stamp(r.responded_at)}: {label(r)}, {ok} approved{back ? `, ${back} returned` : ''}.
-          </div>
-        );
-      })}
-      {result && <ResultNotices result={result} />}
-      {error && <Notice kind="block">{error}</Notice>}
-    </div>
   );
 }
 
@@ -152,14 +119,14 @@ export function EntryApproval({ s, e }: { s: Snapshot; e: Entry }) {
   if (!d || !d.item.decision) return null;
   return (
     <div className="small muted">
-      {d.item.decision === 'approved' ? 'Approved' : 'Returned'} by {d.request.responder_name} ({d.request.approver_email}) {stamp(d.item.decided_at)}
+      {d.item.decision === 'approved' ? 'Approved' : 'Sent back'} by {d.request.responder_name} ({d.request.approver_email}) {stamp(d.item.decided_at)}
       {d.item.note && <div style={{ color: 'var(--color-text)' }}>“{d.item.note}”</div>}
     </div>
   );
 }
 
 /** Inline editor for a logged or returned entry. Same date, duration and daily-total rules as the Log screen. */
-export function EntryEditor({ s, e, onDone }: { s: Snapshot; e: Entry; onDone: () => void }) {
+export function EntryEditor({ s, e, onDone, onSaved }: { s: Snapshot; e: Entry; onDone: () => void; onSaved?: () => void }) {
   const { api } = useStore();
   const area = activityById(s, e.activity_id)?.area;
   const choices = s.activities.filter(a => a.id === e.activity_id || (!a.archived && a.area === area));
@@ -171,13 +138,13 @@ export function EntryEditor({ s, e, onDone }: { s: Snapshot; e: Entry; onDone: (
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (blocked) return;
-    void run(async () => { await api.updateEntry(e.id, { activity_id: f.activity_id, date: f.date, hours: editedHours(f.mins, Number(e.hours)), description: f.description.trim() || null }); onDone(); });
+    void run(async () => { await api.updateEntry(e.id, { activity_id: f.activity_id, date: f.date, hours: editedHours(f.mins, Number(e.hours)), description: f.description.trim() || null }); onSaved?.(); onDone(); });
   };
   return (
     <form onSubmit={submit} style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', alignItems: 'end' }}>
       {returned?.item.decision === 'returned' && (
         <div style={{ gridColumn: '1 / -1' }}>
-          <Notice kind="block">Returned by {returned.request.responder_name ?? returned.request.approver_email}{returned.item.note ? `: “${returned.item.note}”` : '.'} Fix the entry, save it, then send it again.</Notice>
+          <Notice kind="block">Sent back by {returned.request.responder_name ?? returned.request.approver_email}{returned.item.note ? `: “${returned.item.note}”` : '.'} Fix the entry, save it, then send it again.</Notice>
         </div>
       )}
       <Field label="Date"><input className="input" type="date" required value={f.date} max={toISODate(new Date())} min={s.profile.registered_on ?? undefined} onChange={x => setF({ ...f, date: x.target.value })} /></Field>

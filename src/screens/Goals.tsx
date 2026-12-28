@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { ScreenProps } from '../App';
-import { GOAL_AREAS, GOAL_STATUS, type GoalArea } from '../data';
+import { GOAL_AREAS, type GoalArea } from '../data';
 import { decisionFor, isSelfReported, openRequestFor } from '../derive';
+import { goalStatusLabel } from '../homeModel';
 import { fmtDate, fmtISO } from '../lib/dates';
 import { isEmail } from '../lib/email';
 import { confirmLeave, useLeaveGuard } from '../lib/leaveGuard';
@@ -11,10 +12,11 @@ import { Field, Notice, useAsync } from '../components/ui';
 
 const stamp = (iso: string | null | undefined) => (iso ? fmtDate(new Date(iso)) : '—');
 
-export function Goals(_: ScreenProps) {
+export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<area>. */ area?: GoalArea }) {
   const s = useSnapshot();
   const { api, session } = useStore();
-  const [area, setArea] = useState<GoalArea>('vps');
+  const [area, setArea] = useState<GoalArea>(fromAddress ?? 'vps');
+  useEffect(() => { if (fromAddress) setArea(fromAddress); }, [fromAddress]);
   const goal = s.goals.find(g => g.area === area);
   const meta = GOAL_AREAS.find(g => g.key === area)!;
   const [title, setTitle] = useState(goal?.title ?? '');
@@ -33,7 +35,7 @@ export function Goals(_: ScreenProps) {
   const dirty = title.trim() !== (goal?.title ?? '') || text.trim() !== (goal?.text ?? '');
   // Changing the title or the text of a signed goal starts a new, unsigned version.
   const revising = !!goal && goal.status === 'signed' && dirty;
-  const [statusLabel, tagClass] = !goal ? ['Not written', 'tag-neutral'] : selfSigned ? ['Signed · self-reported', 'tag-neutral'] : GOAL_STATUS[goal.status];
+  const [statusLabel, tagClass] = !goal ? ['Not written', 'tag-neutral'] : selfSigned ? ['Signed · self-reported', 'tag-neutral'] : goalStatusLabel(goal.status);
   const canSend = !!goal && !dirty && !open && goal.status !== 'signed' && !!goal.text.trim() && !!goal.title.trim();
   const needEmail = !s.profile.advisor_email;
   // Unsaved title/text (and any revision note with it) is lost on leaving: ask first.
@@ -60,7 +62,7 @@ export function Goals(_: ScreenProps) {
         <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
           {GOAL_AREAS.map(g => {
             const gl = s.goals.find(x => x.area === g.key);
-            const [st, cls] = !gl ? ['Not written', 'tag-neutral'] : isSelfReported(gl) ? ['Signed · self-reported', 'tag-neutral'] : GOAL_STATUS[gl.status];
+            const [st, cls] = !gl ? ['Not written', 'tag-neutral'] : isSelfReported(gl) ? ['Signed · self-reported', 'tag-neutral'] : goalStatusLabel(gl.status);
             return (
               <button key={g.key} className={`card goal-item${g.key === area ? ' on' : ''}`} aria-pressed={g.key === area} onClick={() => pickArea(g.key)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><span className="card-kicker">{g.name}</span><span className={`tag ${cls}`}>{st}</span></div>
@@ -108,7 +110,7 @@ export function Goals(_: ScreenProps) {
             </Notice>
           )}
           {goal?.status === 'returned' && decision && (
-            <Notice kind="block">Returned by {decision.request.responder_name} {stamp(decision.item.decided_at)}{decision.item.note ? `: “${decision.item.note}”` : '.'} Edit the goal and send it again.</Notice>
+            <Notice kind="block">Sent back by {decision.request.responder_name} {stamp(decision.item.decided_at)}{decision.item.note ? `: “${decision.item.note}”` : '.'} Edit the goal and send it again.</Notice>
           )}
           {goal?.status === 'signed' && decision?.item.decision === 'approved' && !dirty && (
             <Notice kind="ok">v{goal.version} signed by {decision.request.responder_name} ({decision.request.approver_email}) {stamp(decision.item.decided_at)}. Editing the title or text starts a new version.</Notice>

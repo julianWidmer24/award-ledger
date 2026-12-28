@@ -121,9 +121,18 @@ cd tests && npm install && npm test
 
 `tests/book/` checks the record book contents against a complete and an incomplete made-up participant (`tests/print/fixtures.ts`). To see them printed, run `tests/print/print.sh`: it builds a page with both and prints them to `tests/.print-out/complete.pdf` and `incomplete.pdf` with headless Chrome. No account or database is involved.
 
-`tests/preview/shots.sh` builds the real app with the store swapped for the same made-up participant and takes screenshots of every screen at 390, 800 and 1360px wide (`tests/.preview-shots/`). `STATE=refresh-error`, `loading` or `signed-out` shows the frame's other states. `QUERY="level=gm"` picks the target level (also `birthday=none`, `entries=none`, `entries=logged` for editable entries, `activities=none`, `fail=save` to make saving fail as if offline, and `click=<selector>` to photograph something opened, e.g. `click=.pace-line` or `click=.log-save`). Saving and Undo change the made-up entries, so the jars move. Screenshots are taken with reduced motion, so every animation has finished. It never touches Supabase.
+`tests/preview/shots.sh` builds the real app with the store swapped for the same made-up participant and takes screenshots of every screen at 390, 800 and 1360px wide (`tests/.preview-shots/`). `STATE=refresh-error`, `loading` or `signed-out` shows the frame's other states. `QUERY="level=gm"` picks the target level (also `birthday=none`, `entries=none`, `entries=logged` for editable entries, `who=incomplete` for the participant with a returned entry, an open request and more tasks, `activities=none`, `fail=save` to make saving fail as if offline, and `click=<selector>` to photograph something opened, e.g. `click=.pace-line` or `click=.log-save`). Saving and Undo change the made-up entries, so the jars move. Screenshots are taken with reduced motion, so every animation has finished. It never touches Supabase.
 
-`tests/home/` checks the Home numbers and the Log hours rules (which messages block Save, and which field each sits next to). `tests/log/` runs the real Log hours panel in jsdom, a pretend browser: one entry per double click, nothing lost when saving fails or the panel closes, focus returned, and Undo. Testing Library there uses the app's own React (`tests/.npmrc` keeps npm from installing a second copy).
+To click through the preview yourself, build it and serve the folder from a local web server. Opening `tests/.preview-out/index.html` straight from disk (a `file://` address) shows a white page, because Chrome blocks the page's scripts there.
+
+```bash
+npx vite build --config tests/preview/vite.config.mjs   # or run tests/preview/shots.sh, which also builds it
+python3 -m http.server 4173 --bind 127.0.0.1 --directory tests/.preview-out
+```
+
+Then open <http://localhost:4173/?who=incomplete#/>. The options above go before the `#`, joined with `&` (for example `?who=incomplete&fail=save#/log`), and the screen after it (`#/log`, `#/goals`). Saving, sending, cancelling, editing, Aim for this, and Accept or Decline on requests all change the made-up data until you reload; `fail=answer` makes Accept and Decline fail as if offline. Stop the server with Ctrl+C.
+
+`tests/home/` checks the Home numbers, the Log hours rules (which messages block Save, and which field each sits next to) and the Home tabs (status words, the next step, when a task counts as done); `HomeFlow.test.tsx` walks log, send, fix a returned entry, resend and cancel on Home. `tests/log/` runs the real Log hours panel in jsdom, a pretend browser: one entry per double click, nothing lost when saving fails or the panel closes, focus returned, and Undo. Testing Library there uses the app's own React (`tests/.npmrc` keeps npm from installing a second copy).
 
 The Edge Function's own logic is tested with [Deno](https://deno.com) against a fake Supabase on localhost, with email in log mode:
 

@@ -171,7 +171,7 @@ export const cleanDraft = (d: ActivityDraft) => ({
 export function Logo({ size = 22, wordmark = true, style }: { size?: number; wordmark?: boolean; style?: CSSProperties }) {
   return (
     <span className="logo" style={{ display: 'inline-flex', alignItems: 'center', gap: Math.round(size * 0.4), ...style }}>
-      <img src="/logo.png" alt="" width={size} height={size} style={{ display: 'block', width: size, height: size }} />
+      <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={size} height={size} style={{ display: 'block', width: size, height: size }} />
       {wordmark && <span>Award Ledger</span>}
     </span>
   );
