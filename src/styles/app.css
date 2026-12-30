@@ -406,9 +406,8 @@
 .friend-chip span:last-child { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friend-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--color-divider); }
 .friend-row:last-child { border-bottom: 0; }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .feed-layout { grid-template-columns: minmax(0, 1fr); }
-  .feed-side { order: 2; }
 }
 
 /* Read by screen readers, not shown. */
@@ -785,3 +784,70 @@ button.entry-row:hover, .entry.open > .entry-row { background: rgba(255, 255, 25
   .approve h1 { font-size: 27px; }
   .approve-submit .btn { flex: 1; }
 }
+
+/* ─── Other screens, part 1 (SPEC §8, phase 6a) ─────────────────────────────── */
+/* The in-page "are you sure?" dialog (components/ConfirmDialog). */
+.confirm-dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--raised); color: var(--text); padding: 0; width: min(440px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.confirm-dialog::backdrop { background: var(--scrim); }
+.confirm-box { padding: var(--space-6); display: grid; gap: var(--space-3); }
+.confirm-box h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+.confirm-box p { margin: 0; color: var(--muted); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.confirm-actions .btn { min-height: 44px; }
+.btn-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+.btn-warn:hover:not(:disabled) { background: #4d4237; }
+@media (max-width: 720px) {
+  .confirm-actions { flex-direction: column-reverse; }
+  .confirm-actions .btn { width: 100%; }
+}
+
+/* Goals: on a phone, the list first and one goal open at a time. */
+.goal-list { display: grid; gap: var(--space-2); }
+.goal-open { display: grid; gap: var(--space-3); min-width: 0; }
+.goal-form { padding: var(--space-6); gap: var(--space-4); }
+.goal-back { justify-self: start; min-height: 44px; }
+@media (max-width: 720px) { .goal-form { padding: var(--space-4); } }
+
+/* Expedition: Mark completed on the trip page, and itinerary days that stack on a phone. */
+.trip-ended { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; background: var(--raised); }
+.trip-ended-title { margin: 0 0 4px; font-size: 20px; }
+.itin-unit, .itin-label { display: none; }
+@media (max-width: 720px) {
+  .itin-wrap { overflow: visible; }
+  .itin-table thead { display: none; }
+  .itin-table, .itin-table tbody { display: block; }
+  .itin-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .itin-table tr:last-child { border-bottom: 0; }
+  .itin-table td { display: block; padding: 0; border: 0; }
+  .itin-day { font-weight: 600; }
+  .itin-day { grid-row: 1; grid-column: 1; }
+  .itin-miles { grid-row: 1; grid-column: 2; text-align: right; }
+  .itin-route, .itin-camp { grid-column: 1 / -1; }
+  .itin-unit, .itin-label { display: inline; }
+  .itin-row { grid-template-columns: minmax(0, 1fr) 80px 44px; }
+  .itin-row > :nth-child(2), .itin-row > :nth-child(4) { grid-column: 1 / -1; }
+  .itin-row > :nth-child(1) { grid-row: 1; grid-column: 1; }
+  .itin-row > :nth-child(3) { grid-row: 1; grid-column: 2; width: auto !important; }
+  .itin-remove { grid-row: 1; grid-column: 3; min-height: 44px; }
+  .itin-row { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+}
+
+/* Friends: Manage friends folds the code, list and sharing above the feed below the wide layout. */
+.side-title { margin: 0; font-family: var(--font-body); font-size: 16px; font-weight: 700; }
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.friend-code { font-family: var(--font-heading); font-size: 26px; letter-spacing: .08em; user-select: all; }
+.code-row .btn { min-height: 44px; }
+.manage-friends { display: grid; gap: var(--space-3); }
+.manage-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 56px; padding: 10px var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.manage-head > span { display: grid; gap: 2px; }
+.manage-title { font-weight: 700; }
+.manage-head:focus-visible { outline: 2px solid var(--progress); outline-offset: 2px; }
+
+/* A friend's profile: the same bars as Home. */
+.friend-areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.friend-area { gap: 4px; }
+.friend-area .area-nums, .friend-area .area-bar { margin-right: 0; }
+.kept-private { margin: 0; color: var(--muted); font-size: 15px; }
+@media (max-width: 720px) { .friend-areas { grid-template-columns: minmax(0, 1fr); } }
+.feed-side .answer-actions, .manage-friends ~ * .answer-actions { width: 100%; justify-content: flex-end; }
+.feed-side .answer-actions .btn { min-height: 44px; }

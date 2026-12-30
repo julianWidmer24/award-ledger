@@ -8,6 +8,7 @@ import { fmtDayMonth, parseISODate } from '../lib/dates';
 import { useStore } from '../store';
 import { Notice, useAsync } from '../components/ui';
 import { EntryApproval, EntryEditor, SendPanel } from '../components/Approvals';
+import { askConfirm } from '../components/ConfirmDialog';
 
 const SHOWN = 7;
 
@@ -82,7 +83,7 @@ export function EntriesTab({ s, openId, setOpenId, editId, setEditId, onLog }: E
                         <div className="entry-actions">
                           <button type="button" className="btn btn-secondary" onClick={() => setEditId(e.id)}>Edit</button>
                           <button type="button" className="btn btn-ghost" disabled={busy}
-                            onClick={() => { if (confirm('Delete this entry? This can’t be undone.')) void run(async () => { await api.deleteEntry(e.id); setOpenId(null); }); }}>Delete</button>
+                            onClick={() => void askConfirm({ title: 'Delete this entry?', body: 'Its hours come off your totals. This can’t be undone.', confirm: 'Delete entry', danger: true }).then(ok => { if (ok) void run(async () => { await api.deleteEntry(e.id); setOpenId(null); }); })}>Delete</button>
                         </div>
                       )}
                       {error && <Notice kind="block">{error}</Notice>}

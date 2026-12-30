@@ -23,11 +23,7 @@ export function AreaPanel({ jar, hasDeadline, onSettings }: AreaPanelProps) {
         <span className="area-of">of {jar.req} hours</span>
         <span className="area-note">{jar.note}</span>
       </div>
-      <div className="area-bar" role="progressbar" aria-label={jar.name} aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={Math.round(pct)} aria-valuetext={`${jar.done} of ${jar.req} hours`}>
-        <span className="area-bar-fill" style={{ width: `${pct.toFixed(1)}%` }} />
-        <span className="area-bug" style={{ left: `${pct.toFixed(1)}%` }} aria-hidden="true"><Bug /></span>
-      </div>
+      <AreaBar name={jar.name} pct={pct} done={jar.done} req={jar.req} />
       <div className="area-caption num">{jar.caption}</div>
 
       {hasDeadline ? (
@@ -49,6 +45,18 @@ export function AreaPanel({ jar, hasDeadline, onSettings }: AreaPanelProps) {
       ) : (
         <button type="button" className="pace-line link" onClick={onSettings}>Add your birthday in Settings to see your pace</button>
       )}
+    </div>
+  );
+}
+
+/** The bar with its firefly at the end. Also on a friend's profile, so both read the same way. */
+export function AreaBar({ name, pct, done, req }: { name: string; /** 0…100 */ pct: number; done: string; req: string }) {
+  const p = Math.max(0, Math.min(100, pct));
+  return (
+    <div className="area-bar" role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(p)} aria-valuetext={`${done} of ${req} hours`}>
+      <span className="area-bar-fill" style={{ width: `${p.toFixed(1)}%` }} />
+      <span className="area-bug" style={{ left: `${p.toFixed(1)}%` }} aria-hidden="true"><Bug /></span>
     </div>
   );
 }
