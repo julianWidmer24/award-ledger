@@ -67,7 +67,7 @@ export function EntriesTab({ s, openId, setOpenId, editId, setEditId, onLog }: E
                 <span className={`tag status-${st.tone}`}>{st.words}</span>
               </button>
               {open && (
-                <div className="entry-body">
+                <div className="entry-body reveal">
                   {editId === e.id ? (
                     <EntryEditor s={s} e={e} onDone={() => setEditId(null)} onSaved={() => { if (e.status === 'returned') setSendAgain(e.id); }} />
                   ) : (

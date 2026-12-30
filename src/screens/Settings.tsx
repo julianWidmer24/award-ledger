@@ -115,7 +115,7 @@ function ActivitiesPart() {
       {archived.length > 0 && (
         <details className="settings-archived">
           <summary>Archived · {archived.length}</summary>
-          <div className="settings-group" style={{ marginTop: 6 }}>
+          <div className="settings-group reveal" style={{ marginTop: 6 }}>
             {archived.map(a => (
               <div key={a.id} className="activity settings-row">
                 <span style={{ display: 'grid', gap: 2, minWidth: 0 }}>
@@ -198,7 +198,7 @@ function AccountPart({ onReplayTour }: { onReplayTour: () => void }) {
       <PartHead id="account" title="Account" />
       <div className="settings-line"><span className="label-sm">Signed in as</span><span>{session?.user.email}</span></div>
       <label className="toggle-row">
-        <span style={{ display: 'grid' }}><span>Sound</span><span className="small muted">A soft chime when you save hours or finish a task. Only after you press something.</span></span>
+        <span style={{ display: 'grid' }}><span>Sound</span><span className="small muted">A soft chime when you press a jar or reach your level. Only ever after you press something.</span></span>
         <input type="checkbox" role="switch" className="checkbox" checked={sound === 'on'} onChange={() => setSound(sound === 'on' ? 'off' : 'on')} />
       </label>
       <ChangePassword />

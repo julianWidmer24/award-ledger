@@ -1,4 +1,5 @@
-/* Motion — purposeful, short (200–450 ms), ease-out, staggered. Every animation here
+/* Motion — purposeful and short, ease-out. Home's moments (task done, hours saved, jars, fireflies)
+   live in src/motion/ and the Home section of app.css, timed from the reference files (SPEC §9). Every animation here
    either orients (where did this come from), confirms (that worked) or focuses (look here). */
 :root { --ease-out: cubic-bezier(.2, .7, .2, 1); --ease-spring: cubic-bezier(.34, 1.4, .64, 1); }
 
@@ -10,23 +11,7 @@
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Screen entry: sections rise one after another */
-.screen > * { animation: rise .45s var(--ease-out) both; }
-.screen > :nth-child(1) { animation-delay: 0ms; }
-.screen > :nth-child(2) { animation-delay: 50ms; }
-.screen > :nth-child(3) { animation-delay: 100ms; }
-.screen > :nth-child(4) { animation-delay: 150ms; }
-.screen > :nth-child(5) { animation-delay: 200ms; }
-.screen > :nth-child(6) { animation-delay: 250ms; }
-.screen > :nth-child(n+7) { animation-delay: 300ms; }
-
-/* Cards inside grids stagger too */
-.grid-auto > *, .ladder > *, .started-grid > *, .intro-grid > *, .level-grid > *, .resource-grid > * { animation: rise .4s var(--ease-out) both; }
-.grid-auto > :nth-child(2), .ladder > :nth-child(2), .started-grid > :nth-child(2), .intro-grid > :nth-child(2), .level-grid > :nth-child(2), .resource-grid > :nth-child(2) { animation-delay: 60ms; }
-.grid-auto > :nth-child(3), .ladder > :nth-child(3), .started-grid > :nth-child(3), .intro-grid > :nth-child(3), .level-grid > :nth-child(3), .resource-grid > :nth-child(3) { animation-delay: 120ms; }
-.grid-auto > :nth-child(4), .ladder > :nth-child(4), .started-grid > :nth-child(4), .intro-grid > :nth-child(4), .level-grid > :nth-child(4), .resource-grid > :nth-child(4) { animation-delay: 180ms; }
-.grid-auto > :nth-child(5), .ladder > :nth-child(5), .started-grid > :nth-child(5), .intro-grid > :nth-child(5), .level-grid > :nth-child(5), .resource-grid > :nth-child(5) { animation-delay: 240ms; }
-.grid-auto > :nth-child(n+6), .ladder > :nth-child(n+6), .intro-grid > :nth-child(n+6), .level-grid > :nth-child(n+6), .resource-grid > :nth-child(n+6) { animation-delay: 300ms; }
+/* The old staggered "rise" on every screen is gone (SPEC §9): screens appear at once. */
 
 /* Onboarding step transitions */
 .onboard-panel { animation: slide-in-right .4s var(--ease-out) both; }

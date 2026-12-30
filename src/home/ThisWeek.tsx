@@ -1,6 +1,6 @@
 // The This week tab (SPEC §6): requests to answer, one next step, what comes after,
 // who you are waiting on, your timeline, and what you finished since opening the page.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AreaKey, GoalArea, Level, Screen } from '../data';
 import { activityById, tasks, type DerivedTask, type Snapshot, type Timeline } from '../derive';
 import { planTasks, taskAction, taskWhere, timelineRows, waitingRows, type TaskAction } from '../homeModel';
@@ -10,6 +10,7 @@ import { ActivityForm, Avatar, CheckIcon, Notice, cleanDraft, draftFrom, useAsyn
 import { ResultNotices, SendPanel } from '../components/Approvals';
 import { GettingStarted } from '../components/GettingStarted';
 import { useTaskDone } from './useTaskDone';
+import { pulseTask } from '../motion/motion';
 import { timeAgo } from '../lib/dates';
 import { errorMessage } from '../lib/supabase';
 import { askConfirm } from '../components/ConfirmDialog';
@@ -30,6 +31,12 @@ export function ThisWeek({ s, target, t, go, onFixReturned }: ThisWeekProps) {
   const todo = tasks(s, target, t);
   const plan = planTasks(todo);
   const { done, celebrating, act, stop } = useTaskDone(todo);
+  // The moment a task is finished: its mark pops, its button pops and its row flashes green (760ms).
+  useEffect(() => {
+    if (!celebrating) return;
+    const id = celebrating.task.id;
+    requestAnimationFrame(() => pulseTask([...document.querySelectorAll<HTMLElement>('[data-task]')].find(el => el.dataset.task === id) ?? null));
+  }, [celebrating?.task.id]);  // eslint-disable-line react-hooks/exhaustive-deps
   // Which task has its panel open in place: the send panel, or an activity's validator form.
   // Where the task sat when pressed, so its row can stay put (with the panel's results) after it is done.
   const [panel, setPanel] = useState<{ task: DerivedTask; action: TaskAction; wasNext: boolean; index: number } | null>(null);
@@ -99,15 +106,15 @@ export function ThisWeek({ s, target, t, go, onFixReturned }: ThisWeekProps) {
               const a = taskAction(task);
               const open = openRow === task.id;
               return (
-                <li key={task.id} className={`task-row${isDone(task) ? ' just-done' : ''}`}>
+                <li key={task.id} data-task={task.id} className={`task-row${isDone(task) ? ' just-done' : ''}`}>
                   <button type="button" className="task-row-head" aria-expanded={open} onClick={() => setOpenRow(open ? null : task.id)}>
-                    <span className={`task-mark${isDone(task) ? ' done' : ''}`} aria-hidden="true">{isDone(task) && <CheckIcon size={14} stroke="var(--bg)" />}</span>
+                    <span data-dot="" className={`task-mark${isDone(task) ? ' done' : ''}`} aria-hidden="true">{isDone(task) && <CheckIcon size={14} stroke="var(--bg)" />}</span>
                     <span className="task-row-title">{task.title}{isDone(task) && <span className="sr-only"> (done)</span>}</span>
                     <span className="task-row-where">{taskWhere(a)}</span>
                     <Chevron open={open} />
                   </button>
                   {open && !isDone(task) && (
-                    <div className="task-row-body">
+                    <div className="task-row-body reveal">
                       <p>{task.sub}</p>
                       {a && <button type="button" className="btn btn-secondary" onClick={() => press(task)}>{a.label}</button>}
                     </div>
@@ -160,14 +167,14 @@ function Chevron({ open }: { open: boolean }) {
 function NextCard({ task, done, onPress }: { task: DerivedTask; done: boolean; onPress: () => void }) {
   const a = taskAction(task);
   return (
-    <div className={`next-card${done ? ' just-done' : ''}`}>
+    <div data-task={task.id} className={`next-card${done ? ' just-done' : ''}`}>
       <div className="next-card-text">
         <h3 className="next-card-title">{task.title}</h3>
         <p>{task.sub}</p>
       </div>
       {a && (
-        <button type="button" className="btn btn-primary next-card-btn" onClick={onPress} disabled={done} aria-label={done ? `${task.title}: done` : undefined}>
-          {done ? <CheckIcon size={22} stroke="var(--on-action)" /> : a.label}
+        <button type="button" data-cta="" className="btn btn-primary next-card-btn" onClick={onPress} disabled={done} aria-label={done ? `${task.title}: done` : undefined}>
+          {done ? <span key="done" className="icon-swap"><CheckIcon size={22} stroke="var(--on-action)" /></span> : <span key="todo" className="icon-swap">{a.label}</span>}
         </button>
       )}
     </div>
