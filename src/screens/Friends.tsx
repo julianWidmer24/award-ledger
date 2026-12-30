@@ -97,7 +97,7 @@ export function Requests() {
   const { api, social } = useStore();
   const { busy, error, run } = useAsync();
   return (
-    <div className="card pad" style={{ gap: 'var(--space-2)', background: 'var(--color-accent-100)' }}>
+    <div className="card pad" style={{ gap: 'var(--space-2)', background: 'var(--raised)' }}>
       <div className="card-kicker">Friend requests</div>
       {social.requests.map(rq => (
         <div key={rq.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

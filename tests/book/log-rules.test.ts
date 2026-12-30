@@ -26,7 +26,7 @@ describe('duration', () => {
   it('stores hours to two decimals and shows minutes plainly', () => {
     expect(minsToHours(20)).toBe(0.33);
     expect(minsToHours(90)).toBe(1.5);
-    expect([45, 60, 80, 600].map(fmtMins)).toEqual(['45 m', '1 h', '1 h 20 m', '10 h']);
+    expect([45, 60, 80, 600].map(fmtMins)).toEqual(['45 min', '1 h', '1 h 20 min', '10 h']);
   });
 });
 

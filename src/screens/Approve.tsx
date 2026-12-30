@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { GOAL_AREAS, areaByKey } from '../data';
 import { fmtDate, parseISODate } from '../lib/dates';
 import { supabase } from '../lib/supabase';
-import { Field, Logo, Notice, useAsync } from '../components/ui';
+import { CheckIcon, Field, Logo, Notice, useAsync } from '../components/ui';
+import { fmtStoredHours } from '../homeModel';
 import type { ApprovalItem } from '../types';
 
 type State = 'ok' | 'used' | 'cancelled' | 'expired' | 'replaced' | 'invalid';
@@ -70,10 +71,12 @@ export function ApprovePage({ token }: { token: string }) {
     });
   };
 
+  // Calm on purpose (SPEC §8): no menu, no moving fireflies, no sound, large text. Most people here
+  // are adults opening the app for the first time from an email.
   const shell = (body: ReactNode) => (
-    <main className="app-main" style={{ maxWidth: 760, margin: '0 auto' }}>
-      <div style={{ marginBottom: 'var(--space-4)' }}><Logo size={26} /></div>
-      <section className="screen" aria-label="Approval request">{body}</section>
+    <main className="approve">
+      <header className="approve-top"><Logo size={28} /></header>
+      <section aria-label="Approval request" className="approve-body">{body}</section>
     </main>
   );
 
@@ -82,9 +85,9 @@ export function ApprovePage({ token }: { token: string }) {
 
   if (done) {
     return shell(
-      <div className="card pad" style={{ gap: 'var(--space-2)' }}>
-        <h2 style={{ margin: 0 }}>Thank you, {name.trim()}</h2>
-        <p className="card-body plain">
+      <div className="card approve-card">
+        <h1>Thank you, {name.trim()}</h1>
+        <p>
           {isGoal
             ? done.approved ? `You signed ${view.participant}'s goal.` : `You returned ${view.participant}'s goal with your note.`
             : `You approved ${done.approved} and returned ${done.returned} ${done.approved + done.returned === 1 ? 'session' : 'sessions'}.`}
@@ -97,9 +100,9 @@ export function ApprovePage({ token }: { token: string }) {
   if (view.state !== 'ok') {
     const [title, text] = MESSAGES[view.state];
     return shell(
-      <div className="card pad" style={{ gap: 'var(--space-2)' }}>
-        <h2 style={{ margin: 0 }}>{title}</h2>
-        <p className="card-body plain">{text}{view.state === 'used' && view.responded_at ? ` (answered ${fmtDate(new Date(view.responded_at))})` : ''}</p>
+      <div className="card approve-card">
+        <h1>{title}</h1>
+        <p>{text}{view.state === 'used' && view.responded_at ? ` (answered ${fmtDate(new Date(view.responded_at))})` : ''}</p>
       </div>,
     );
   }
@@ -107,18 +110,19 @@ export function ApprovePage({ token }: { token: string }) {
   const total = items.reduce((n, i) => n + Number(i.snapshot.hours ?? 0), 0);
   const goalArea = isGoal ? GOAL_AREAS.find(g => g.key === items[0]?.snapshot.area)?.name ?? 'program' : '';
   return shell(
-    <form onSubmit={submit} style={{ display: 'grid', gap: 'var(--space-4)' }}>
-      <div>
-        <h6 className="eyebrow">Congressional Award · {isGoal ? 'advisor signature' : 'validator approval'}</h6>
-        <h1 style={{ margin: 0 }}>
+    <form onSubmit={submit} className="approve-form">
+      <div className="approve-intro">
+        <p className="approve-context">Congressional Award · {isGoal ? 'Advisor signature' : 'Validator approval'}</p>
+        <h1>
           {isGoal ? `${view.participant} asked you to sign their ${goalArea} goal`
             : `${view.participant} asked you to confirm ${items.length} ${items.length === 1 ? 'session' : 'sessions'}`}
         </h1>
-        <p className="text-muted lede">
+        <p>
           {isGoal
             ? `${view.participant} named you as their advisor. Read version ${items[0]?.snapshot.version ?? 1} of the goal below, then sign it or return it with a note.`
             : `${view.participant} named you as the validator for these activities (${Math.round(total * 100) / 100} hours in all). Approve each session you supervised, or return it with a note saying what needs fixing.`}
-          {' '}Opening this page doesn't approve anything; your answer is sent only when you press the button at the bottom.
+        </p>
+        <p className="approve-note">Opening this page doesn't approve anything. Your answer is sent only when you press the button at the bottom.
         </p>
       </div>
 
@@ -132,26 +136,30 @@ export function ApprovePage({ token }: { token: string }) {
         const d = decisions[i.id] ?? { decision: null, note: '' };
         const date = parseISODate(i.snapshot.date ?? null);
         return (
-          <div key={i.id} className="card pad" style={{ gap: 'var(--space-2)' }}>
+          <div key={i.id} className={`card approve-item${d.decision ? ' decided' : ''}`}>
             {isGoal ? (
               <>
-                <div className="card-kicker">{goalArea} · v{i.snapshot.version}</div>
-                <h3 style={{ margin: 0 }}>{i.snapshot.title}</h3>
-                <p className="card-body plain" style={{ whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.5 }}>{i.snapshot.text}</p>
+                <p className="approve-meta">{goalArea} goal · version {i.snapshot.version}</p>
+                <h2>{i.snapshot.title}</h2>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{i.snapshot.text}</p>
               </>
             ) : (
               <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="card-kicker">{date ? fmtDate(date) : i.snapshot.date} · {i.snapshot.area ? areaByKey(i.snapshot.area).label : ''}</span>
-                  <strong className="num">{Number(i.snapshot.hours)} h</strong>
+                <div className="approve-item-head">
+                  <span className="approve-meta">{date ? fmtDate(date) : i.snapshot.date}{i.snapshot.area ? ` · ${areaByKey(i.snapshot.area).label}` : ''}</span>
+                  <strong className="num approve-hours">{fmtStoredHours(Number(i.snapshot.hours ?? 0))} h</strong>
                 </div>
-                <div style={{ fontWeight: 600 }}>{i.snapshot.activity}</div>
-                <p className="card-body plain">{i.snapshot.description || <span className="muted">No description</span>}</p>
+                <h2>{i.snapshot.activity}</h2>
+                <p>{i.snapshot.description || <span className="muted">No description</span>}</p>
               </>
             )}
-            <div className="row" role="radiogroup" aria-label="Your decision">
-              <button type="button" role="radio" aria-checked={d.decision === 'approved'} className={`chip${d.decision === 'approved' ? ' on' : ''}`} onClick={() => set(i.id, { decision: 'approved' })}>{isGoal ? 'Sign' : 'Approve'}</button>
-              <button type="button" role="radio" aria-checked={d.decision === 'returned'} className={`chip${d.decision === 'returned' ? ' on' : ''}`} onClick={() => set(i.id, { decision: 'returned' })}>Return</button>
+            <div className="decide" role="radiogroup" aria-label="Your decision">
+              {(['approved', 'returned'] as const).map(choice => (
+                <button key={choice} type="button" role="radio" aria-checked={d.decision === choice} className={`decide-btn ${choice}`} onClick={() => set(i.id, { decision: choice })}>
+                  {d.decision === choice && <CheckIcon size={18} />}
+                  {choice === 'approved' ? (isGoal ? 'Sign' : 'Approve') : 'Return'}
+                </button>
+              ))}
             </div>
             <Field label={d.decision === 'returned' ? 'What needs fixing? (optional)' : 'Note (optional)'}>
               <input className="input" maxLength={1000} value={d.note} onChange={e => set(i.id, { note: e.target.value })} placeholder={d.decision === 'returned' ? 'e.g. That shift was 2 hours, not 3' : ''} />
@@ -160,17 +168,20 @@ export function ApprovePage({ token }: { token: string }) {
         );
       })}
 
-      <div className="card pad" style={{ gap: 'var(--space-3)' }}>
+      <div className="card approve-item">
         <Field label="Your full name" hint={isGoal
           ? `By submitting, you confirm you are ${view.participant}'s advisor and have reviewed this goal.`
           : `By submitting, you confirm you supervised the sessions you approve and that their details are accurate to the best of your knowledge.`}>
           <input className="input" required value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={120} />
         </Field>
         {error && <Notice kind="block">{error}</Notice>}
-        <button type="submit" className="btn btn-primary" disabled={busy} style={{ justifySelf: 'end' }}>
-          {busy ? 'Sending…' : undecided ? `Decide ${undecided} more` : 'Submit my answer'}
-        </button>
-        {view.expires_at && <p className="small muted" style={{ margin: 0 }}>This link works once and expires {fmtDate(new Date(view.expires_at))}.</p>}
+        <div className="approve-submit">
+          {items.length > 1 && <span className="muted">{items.length - undecided} of {items.length} decided</span>}
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Sending…' : undecided ? `Decide ${undecided} more` : 'Submit my answer'}
+          </button>
+        </div>
+        {view.expires_at && <p className="muted" style={{ margin: 0 }}>This link works once and expires {fmtDate(new Date(view.expires_at))}.</p>}
       </div>
     </form>,
   );
