@@ -9,6 +9,7 @@ import { ActivityForm, Field, Notice, cleanDraft, draftFrom, emptyActivity, useA
 import { isEmail } from '../lib/email';
 import type { Activity } from '../types';
 import { AvatarUpload } from '../components/AvatarUpload';
+import { askConfirm } from '../components/ConfirmDialog';
 
 export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => void }) {
   const s = useSnapshot();
@@ -63,7 +64,7 @@ export function Settings({ onReplayTour }: ScreenProps & { onReplayTour: () => v
                     <div key={a.id} className="card" style={{ background: 'var(--color-bg)', padding: 'var(--space-4)' }}>
                       <ActivityForm initial={draftFrom(a)} lockArea onCancel={() => setEditing(null)} onSubmit={async d => { await api.updateActivity(a.id, cleanDraft(d)); setEditing(null); }} />
                       <div style={{ marginTop: 8 }}>
-                        <button className="link-btn small" disabled={acts.busy} onClick={() => { if (confirm(hoursFor(a.id) ? `Archive "${a.name}"? Its ${hoursFor(a.id)} h stay in your totals; it just won't be offered when logging. You can restore it later.` : `Archive "${a.name}"? You can restore it later.`)) void acts.run(async () => { await api.updateActivity(a.id, { archived: true }); setEditing(null); }); }}>Archive activity</button>
+                        <button className="link-btn small" disabled={acts.busy} onClick={() => void askConfirm({ title: `Archive “${a.name}”?`, body: hoursFor(a.id) ? `Its ${hoursFor(a.id)} h stay in your totals. It just won't be offered when you log. You can restore it later.` : 'It won’t be offered when you log. You can restore it later.', confirm: 'Archive activity' }).then(ok => { if (ok) void acts.run(async () => { await api.updateActivity(a.id, { archived: true }); setEditing(null); }); })}>Archive activity</button>
                       </div>
                     </div>
                   ) : (

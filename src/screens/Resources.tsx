@@ -7,6 +7,7 @@ import { timeAgo } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
 import { Field, Notice, useAsync } from '../components/ui';
 import type { Resource } from '../types';
+import { askConfirm } from '../components/ConfirmDialog';
 
 const MAX_MB = 25;
 
@@ -103,7 +104,7 @@ function ResourceList({ title, items, empty, onOpen }: { title: string; items: R
             <span className="tag tag-neutral">{cat(r.category)}</span>
             <span className="row" style={{ gap: 8 }}>
               <button className="link-btn small" onClick={() => onOpen(r)}>{r.kind === 'link' ? 'Open' : 'Download'}</button>
-              <button className="link-btn small" disabled={busy} onClick={() => { if (confirm(`Delete "${r.title}"?`)) void run(() => api.deleteResource(r)); }}>Delete</button>
+              <button className="link-btn small" disabled={busy} onClick={() => void askConfirm({ title: `Delete “${r.title}”?`, body: 'This can’t be undone.', confirm: 'Delete', danger: true }).then(ok => { if (ok) void run(() => api.deleteResource(r)); })}>Delete</button>
             </span>
           </span>
         </div>

@@ -5,7 +5,9 @@ import { decisionFor, isSelfReported, openRequestFor } from '../derive';
 import { goalStatusLabel } from '../homeModel';
 import { fmtDate, fmtISO } from '../lib/dates';
 import { isEmail } from '../lib/email';
-import { confirmLeave, useLeaveGuard } from '../lib/leaveGuard';
+import { useLeaveGuard, whenLeaveOk } from '../lib/leaveGuard';
+import { askConfirm } from '../components/ConfirmDialog';
+import { useViewport } from '../frame/Frame';
 import { useSnapshot, useStore } from '../store';
 import type { SendResult } from '../types';
 import { Field, Notice, useAsync } from '../components/ui';
@@ -16,7 +18,11 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
   const s = useSnapshot();
   const { api, session } = useStore();
   const [area, setArea] = useState<GoalArea>(fromAddress ?? 'vps');
-  useEffect(() => { if (fromAddress) setArea(fromAddress); }, [fromAddress]);
+  // On a phone the list comes first and one goal opens at a time (SPEC §8). A link to #/goals/<area>
+  // opens that goal straight away.
+  const phone = useViewport() === 'phone';
+  const [opened, setOpened] = useState(!!fromAddress);
+  useEffect(() => { if (fromAddress) { setArea(fromAddress); setOpened(true); } }, [fromAddress]);
   const goal = s.goals.find(g => g.area === area);
   const meta = GOAL_AREAS.find(g => g.key === area)!;
   const [title, setTitle] = useState(goal?.title ?? '');
@@ -40,7 +46,17 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
   const needEmail = !s.profile.advisor_email;
   // Unsaved title/text (and any revision note with it) is lost on leaving: ask first.
   useLeaveGuard(dirty, `Discard your unsaved changes to the ${meta.name} goal?`);
-  const pickArea = (a: GoalArea) => { if (a !== area && confirmLeave()) setArea(a); };
+  const pickArea = (a: GoalArea) => {
+    if (a === area) { setOpened(true); return; }
+    whenLeaveOk(() => { setArea(a); setOpened(true); });
+  };
+  const backToList = () => whenLeaveOk(() => setOpened(false));
+  const showList = !phone || !opened;
+  const showEditor = !phone || opened;
+  const cancelRequest = (id: string) => void askConfirm({
+    title: 'Cancel this request?', body: 'The link in the email stops working, and you can edit the goal again.',
+    confirm: 'Cancel request', cancel: 'Keep it', danger: true,
+  }).then(ok => { if (ok) void run(() => api.cancelApproval(id)); });
 
   const send = () => {
     if (!goal) return;
@@ -52,14 +68,15 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
 
   return (
     <section className="screen" aria-label="Goal setting">
-      <div>
-        <h6 className="eyebrow">Written goals</h6>
-        <h1 style={{ margin: 0 }}>Goals</h1>
-        <p className="text-muted lede">One written goal per program area, dated before the hours start. Revisions keep their history; the advisor signs each version.</p>
-      </div>
+      {showList && (
+        <div>
+          <h1 style={{ margin: 0 }}>Goals</h1>
+          <p className="text-muted lede">One written goal for each program area, dated before the hours start. Each version keeps its history, and your advisor signs each one.</p>
+        </div>
+      )}
 
       <div className="goals-layout">
-        <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
+        {showList && <div className="goal-list">
           {GOAL_AREAS.map(g => {
             const gl = s.goals.find(x => x.area === g.key);
             const [st, cls] = !gl ? ['Not written', 'tag-neutral'] : isSelfReported(gl) ? ['Signed · self-reported', 'tag-neutral'] : goalStatusLabel(gl.status);
@@ -71,9 +88,11 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
               </button>
             );
           })}
-        </div>
+        </div>}
 
-        <form className="card" style={{ padding: 'var(--space-6)', gap: 'var(--space-4)' }} onSubmit={e => { e.preventDefault(); void run(() => api.saveGoal(area, { title: title.trim(), text: text.trim() }, note.trim() || undefined)); }}>
+        {showEditor && <div className="goal-open">
+        {phone && <button type="button" className="link-btn goal-back" onClick={backToList}>← All goals</button>}
+        <form className="card goal-form" onSubmit={e => { e.preventDefault(); void run(() => api.saveGoal(area, { title: title.trim(), text: text.trim() }, note.trim() || undefined)); }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
             <div><div className="card-kicker">{meta.name}</div><h3 style={{ margin: '4px 0 0' }}>{goal?.title || 'New goal'}</h3></div>
             <span className={`tag ${tagClass}`} style={{ fontSize: 12, padding: '6px 14px' }}>{statusLabel}</span>
@@ -89,7 +108,7 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
           )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
             <div><div className="label-sm">Dated</div><div style={{ fontWeight: 600 }}>{goal ? fmtISO(goal.dated) : '—'}</div></div>
-            <div><div className="label-sm">Advisor</div><div style={{ fontWeight: 600 }}>{s.profile.advisor_name || <span className="muted">Not named — add in Settings</span>}</div></div>
+            <div><div className="label-sm">Advisor</div><div style={{ fontWeight: 600 }}>{s.profile.advisor_name || <span className="muted">Not named yet. Add them in Settings.</span>}</div></div>
           </div>
           {goal && goal.history.length > 0 && (
             <div>
@@ -106,7 +125,7 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
               v{open.items[0]?.snapshot.version} is with {open.approver_name ? `${open.approver_name} (${open.approver_email})` : open.approver_email}, emailed {stamp(open.sent_at)}.
               Editing is locked until they answer or you cancel.{' '}
               <button type="button" className="link-btn" disabled={busy} onClick={() => void run(async () => setSendResult(await api.resendApproval(open.id)))}>Resend</button>{' · '}
-              <button type="button" className="link-btn" disabled={busy} onClick={() => { if (confirm('Cancel this request? The link stops working and you can edit the goal again.')) void run(() => api.cancelApproval(open.id)); }}>Cancel request</button>
+              <button type="button" className="link-btn" disabled={busy} onClick={() => cancelRequest(open.id)}>Cancel request</button>
             </Notice>
           )}
           {goal?.status === 'returned' && decision && (
@@ -130,6 +149,7 @@ export function Goals({ area: fromAddress }: ScreenProps & { /** From #/goals/<a
             <button type="submit" className="btn btn-primary" disabled={busy || !!open || !dirty || !title.trim() || !text.trim()}>{busy ? 'Saving…' : revising ? `Save as v${goal!.version + 1}` : goal ? 'Save changes' : 'Save goal'}</button>
           </div>
         </form>
+        </div>}
       </div>
     </section>
   );

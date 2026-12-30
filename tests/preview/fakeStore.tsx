@@ -2,6 +2,7 @@
 // tests/print/fixtures.ts. ?state= picks what the frame shows:
 //   ok (default) · refresh-error · first-error · loading · signed-out · recovering (after a reset link)
 // ?who=new is a brand-new account: the welcome tour, then the first hours.
+// ?trip=ended: a trip that has ended but is still planned (Mark completed).
 // ?sidebar=hidden starts with the sidebar hidden.
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { completeSnapshot, incompleteSnapshot } from '../print/fixtures';
@@ -23,6 +24,15 @@ const q = new URLSearchParams(location.search);
 if (q.get('level')) snapshot.profile.target_level = q.get('level')!;
 if (q.get('birthday') === 'none') snapshot.profile.birthday = null;
 if (q.get('entries') === 'none') snapshot.entries = [];
+// ?trip=ended: the first trip ended yesterday but is still planned, so its page offers Mark completed.
+if (q.get('trip') === 'ended' && snapshot.expeditions[0]) {
+  const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  snapshot.expeditions = snapshot.expeditions.map((x, i) => (i === 0 ? { ...x, status: 'planned', start_date: day(-4), end_date: day(-1), itinerary: x.itinerary.length ? x.itinerary : [
+    { day: 'Day 1', route: 'Tuolumne Meadows → Lyell Canyon', miles: '9', camp: 'Lyell Fork' },
+    { day: 'Day 2', route: 'Lyell Canyon → Donohue Pass → Thousand Island Lake', miles: '11', camp: 'Thousand Island Lake' },
+    { day: 'Day 3', route: 'Thousand Island Lake → Agnew Meadows', miles: '8', camp: '' },
+  ] } : x));
+}
 // ?entries=logged makes the three newest entries still editable (Edit opens the entry editor).
 if (q.get('entries') === 'logged') snapshot.entries = snapshot.entries.map((e, i) => (i < 3 ? { ...e, status: 'logged', approval_item_id: null } : e));
 snapshot.expeditionInvites = [{ expedition: { ...snapshot.expeditions[0], id: 'inv1', name: 'Sierra loop', user_id: 'f1' }, invitedByName: 'Maya Chen' }];
@@ -96,6 +106,8 @@ const api = new Proxy({} as Record<string, unknown>, {
     };
     if (key === 'friendProfile') return () => Promise.resolve({ id: 'f1', display_name: 'Maya Chen', school: 'Lincoln High School', avatar_url: null, registered_on: '2026-01-10', target_level: 'bm', shares: { goals: false, logs: false, hours: true, target: true }, hours: { vps: 54, pd: 21, pf: 30 }, goals: null, entries: null });
     if (key === 'expeditionMembers') return () => Promise.resolve([]);
+    if (key === 'saveExpedition') return async (x: Record<string, unknown>) => { await wait(); snapshot.expeditions = snapshot.expeditions.map(e => (e.id === x.id ? { ...e, ...x } : e)); changed(); };
+    if (key === 'removeFriend') return async (id: string) => { await wait(); social.friends = social.friends.filter(f => f.friendship_id !== id); changed(); };
     if (key === 'mediaUrls') return () => Promise.resolve({});
     if (key === 'sendGoal' || key === 'resendApproval') return () => Promise.resolve({ sent: [{ approver_email: 'validator@example.org', items: 1 }], failed: [] });
     return ok;

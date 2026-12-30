@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { Avatar, Notice, useAsync } from './ui';
 import type { Post } from '../types';
 import type { Screen } from '../data';
+import { askConfirm } from './ConfirmDialog';
 
 export function PostCard({ post, me, go }: { post: Post; me: string; go: (s: Screen, param?: string) => void }) {
   const { api, mediaUrl } = useStore();
@@ -43,7 +44,7 @@ export function PostCard({ post, me, go }: { post: Post; me: string; go: (s: Scr
           <div style={{ fontWeight: 600 }}>{mine ? 'You' : post.author.display_name}</div>
           <div className="small muted">{timeAgo(post.created_at)}</div>
         </div>
-        {mine && <button className="link-btn small" disabled={busy} onClick={() => { if (confirm('Delete this post?')) void run(() => api.deletePost(post)); }}>Delete</button>}
+        {mine && <button className="link-btn small" disabled={busy} onClick={() => void askConfirm({ title: 'Delete this post?', body: 'Its photos, kudos and comments go with it. This can’t be undone.', confirm: 'Delete post', danger: true }).then(ok => { if (ok) void run(() => api.deletePost(post)); })}>Delete</button>}
       </header>
 
       {(post.entry || post.expedition) && (

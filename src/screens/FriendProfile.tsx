@@ -4,7 +4,8 @@ import { AREAS, GOAL_AREAS, areaByKey, levelById } from '../data';
 import { fmtDayMonth, fmtISO, fmtMonth, parseISODate } from '../lib/dates';
 import { useStore } from '../store';
 import { friendEntryStatus, goalStatusLabel } from '../homeModel';
-import { Avatar, Bar, Notice, ringColor } from '../components/ui';
+import { Avatar, Notice } from '../components/ui';
+import { AreaBar } from '../home/AreaPanel';
 import { errorMessage } from '../lib/supabase';
 import type { FriendProfile } from '../types';
 
@@ -28,16 +29,18 @@ export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: 
   const lv = fp.target_level ? levelById(fp.target_level) : null;
   const hours = fp.hours;
   const totalHours = hours ? Object.values(hours).reduce((n, h) => n + (h ?? 0), 0) : null;
-  const hidden = (what: string) => <p className="card-body plain">{fp.display_name.split(' ')[0]} keeps {what} private.</p>;
+  const first = fp.display_name.split(' ')[0];
+  // Said calmly, as a fact: sharing is their choice (SPEC §8).
+  const hidden = (what: string) => <p className="kept-private">{first} keeps {what} private.</p>;
+  const fmtH = (n: number) => String(Math.round(n * 10) / 10);
 
   return (
     <section className="screen" aria-label={`${fp.display_name}'s profile`}>
-      <button className="link-btn small" onClick={() => go('friends')} style={{ justifySelf: 'start' }}>← Back to friends</button>
+      <button className="link-btn" onClick={() => go('friends')} style={{ justifySelf: 'start' }}>← Back to friends</button>
       <div className="head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
           <Avatar name={fp.display_name} url={fp.avatar_url} size={72} style={{ background: 'var(--color-accent-2-200)', color: 'var(--color-accent-2-900)', fontSize: 26 }} />
           <div>
-            <h6 className="eyebrow">Friend</h6>
             <h1 style={{ margin: 0, fontSize: 38 }}>{fp.display_name}</h1>
             <p className="text-muted lede">{[fp.school, lv ? `Target ${lv.name}` : null, fp.registered_on ? `registered ${fmtMonth(parseISODate(fp.registered_on)!)}` : null].filter(Boolean).join(' · ')}</p>
           </div>
@@ -45,17 +48,23 @@ export function FriendProfileScreen({ go, friendId }: ScreenProps & { friendId: 
         {summary && summary.week_hours !== null && <span className={`tag ${summary.week_hours ? 'tag-accent-2' : 'tag-neutral'}`}>{summary.week_hours} h this week</span>}
       </div>
 
-      <div className="grid-auto">
+      {/* The same bars as Home. Without a shared target there is nothing to measure against, so just hours. */}
+      <div className="friend-areas">
         {AREAS.map(a => {
           const done = hours ? hours[a.key] ?? 0 : null;
           const req = lv ? lv[a.key] : null;
           return (
-            <div key={a.key} className="card pad" style={{ gap: 8 }}>
-              <div className="card-kicker">{a.name}</div>
-              {done === null ? <p className="card-body plain">Hours hidden</p> : (
+            <div key={a.key} className="card pad area-panel friend-area">
+              <div className="area-name">{a.name}</div>
+              {done === null ? hidden('their hours') : (
                 <>
-                  <div className="stat"><span className="big" style={{ fontSize: 34 }}>{Math.round(done * 10) / 10}</span><span className="muted">{req ? `/ ${req} h` : 'h'}</span></div>
-                  {req && <Bar value={Math.min(100, done / req * 100)} color={ringColor(true)} />}
+                  <div className="area-nums num">
+                    <span className="area-done">{fmtH(done)}</span>
+                    <span className="area-of">{req ? `of ${req} hours` : 'hours'}</span>
+                    {req && <span className="area-note">{done >= req ? 'All done' : `${fmtH(req - done)} to go`}</span>}
+                  </div>
+                  {req ? <AreaBar name={`${first}'s ${a.name}`} pct={done / req * 100} done={fmtH(done)} req={String(req)} />
+                    : <p className="small muted" style={{ margin: 0 }}>{first} keeps their target private.</p>}
                 </>
               )}
             </div>

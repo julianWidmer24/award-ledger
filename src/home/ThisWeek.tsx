@@ -12,6 +12,7 @@ import { GettingStarted } from '../components/GettingStarted';
 import { useTaskDone } from './useTaskDone';
 import { timeAgo } from '../lib/dates';
 import { errorMessage } from '../lib/supabase';
+import { askConfirm } from '../components/ConfirmDialog';
 
 const SHOWN_AFTER = 3;
 
@@ -232,7 +233,7 @@ function Waiting({ s, signing, go }: { s: Snapshot; signing: DerivedTask[]; go: 
             <span className="answer-actions">
               <button className="btn btn-ghost" disabled={busy} onClick={() => void run(async () => setResult(await api.resendApproval(r.request.id)))}>Resend</button>
               <button className="btn btn-ghost" disabled={busy}
-                onClick={() => { if (confirm('Cancel this request? The link stops working and what was in it unlocks, so you can change it and send it again.')) void run(async () => { setResult(null); await api.cancelApproval(r.request.id); }); }}>
+                onClick={() => void askConfirm({ title: 'Cancel this request?', body: 'The link in the email stops working, and what was in it unlocks so you can change it and send it again.', confirm: 'Cancel request', cancel: 'Keep it', danger: true }).then(ok => { if (ok) void run(async () => { setResult(null); await api.cancelApproval(r.request.id); }); })}>
                 Cancel request
               </button>
             </span>
