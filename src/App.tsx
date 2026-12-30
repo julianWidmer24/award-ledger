@@ -15,7 +15,7 @@ import { isGoalArea } from './homeModel';
 import { Expedition } from './screens/Expedition';
 import { Friends } from './screens/Friends';
 import { RecordBook } from './screens/RecordBook';
-import { Settings } from './screens/Settings';
+import { Settings, isSettingsPart } from './screens/Settings';
 import { Resources } from './screens/Resources';
 import { FriendProfileScreen } from './screens/FriendProfile';
 import { ApprovePage } from './screens/Approve';
@@ -137,7 +137,7 @@ function Shell() {
       {screen === 'friend' && <FriendProfileScreen go={go} friendId={param ?? ''} />}
       {screen === 'book' && <RecordBook go={go} />}
       {screen === 'resources' && <Resources go={go} />}
-      {screen === 'settings' && <Settings go={go} onReplayTour={() => setReplayTour(true)} />}
+      {screen === 'settings' && <Settings go={go} part={isSettingsPart(param) ? param : undefined} onReplayTour={() => setReplayTour(true)} />}
     </Frame>
   );
 }

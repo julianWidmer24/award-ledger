@@ -851,3 +851,55 @@ button.entry-row:hover, .entry.open > .entry-row { background: rgba(255, 255, 25
 @media (max-width: 720px) { .friend-areas { grid-template-columns: minmax(0, 1fr); } }
 .feed-side .answer-actions, .manage-friends ~ * .answer-actions { width: 100%; justify-content: flex-end; }
 .feed-side .answer-actions .btn { min-height: 44px; }
+
+/* ─── Other screens, part 2 (SPEC §8, phase 6b) ─────────────────────────────── */
+/* Record book: the eight sections, each open item with a button to where it's fixed. The paper (.pb-*) is not touched. */
+.book-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.book-section { padding: var(--space-3) var(--space-4); gap: 8px; }
+.book-n { font-family: var(--font-heading); color: var(--muted); }
+.book-title { margin: 0; font-family: var(--font-heading); font-size: 18px; font-weight: 400; line-height: 1.25; }
+.book-issues { list-style: none; margin: 0; padding: 0 0 0 calc(28px + var(--space-3)); display: grid; gap: 2px; }
+.book-issue { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: 15px; line-height: 1.4; padding: 2px 0; border-top: 1px solid var(--line); }
+.book-fix { flex: none; font-weight: 600; }
+.book-ready { background: var(--warn-bg); }
+.book-ready.done { background: #1E4F47; }
+.book-totals { display: grid; font-size: 15px; }
+.book-totals > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.book-totals > div:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  .book-issues { padding-left: 0; }
+  .book-issue { gap: var(--space-2); }
+  .book-fix { padding-inline: 8px; }
+}
+
+/* Settings in three parts. */
+.settings { max-width: 1040px; }
+.settings-nav { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.settings-nav .chip { font-size: 14px; padding: 8px 16px; }
+.settings-part { gap: var(--space-3); scroll-margin-top: var(--space-4); }
+.part-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.part-title { margin: 0; font-size: 24px; scroll-margin-top: var(--space-4); }
+.part-title:focus { outline: none; }
+.part-title:focus-visible { outline: 2px solid var(--progress); outline-offset: 4px; }
+.settings-group { display: grid; gap: 6px; }
+.settings-group-title { margin: var(--space-2) 0 0; font-family: var(--font-body); font-weight: 600; }
+.settings .form-grid > label { align-content: start; }
+.settings-edit { background: var(--bg); padding: var(--space-4); gap: var(--space-2); }
+.settings-row { cursor: default; flex-wrap: wrap; }
+.settings-row-name { font-size: 15px; font-weight: 600; }
+.settings-archived summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: 14px; }
+.settings-line { display: grid; gap: 2px; }
+.settings-password { display: grid; gap: var(--space-3); max-width: 560px; }
+.settings-password .btn { justify-self: start; }
+.settings-account-actions { padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.settings .toggle-row { border-block: 1px solid var(--line); padding-block: var(--space-3); }
+@media (max-width: 720px) {
+  .settings-row > .row { width: 100%; justify-content: flex-end; }
+  .settings-account-actions .btn { flex: 1; }
+}
+
+/* Resources: look only. */
+.res-title { margin: 0; font-size: 22px; }
+.res-filter { gap: 6px; }
+.res-filter .chip { font-size: 14px; padding: 8px 14px; }
+.res-form { gap: var(--space-3); border: 1px solid var(--progress); }

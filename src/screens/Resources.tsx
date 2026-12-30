@@ -29,9 +29,8 @@ export function Resources(_: ScreenProps) {
     <section className="screen" aria-label="Resources">
       <div className="head">
         <div>
-          <h6 className="eyebrow">Resources</h6>
           <h1 style={{ margin: 0 }}>Everything in one place</h1>
-          <p className="text-muted lede">The program's official guides, plus your own documents and links — validator letters, itineraries, syllabi, anything you'll want when the record book comes together.</p>
+          <p className="text-muted lede">The program's official guides, plus your own documents and links. Keep validator letters, permits and syllabi here, ready for the record book.</p>
         </div>
         <div className="row">
           <button className={`btn ${mode === 'file' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setMode(m => (m === 'file' ? 'none' : 'file'))}>Upload a document</button>
@@ -44,7 +43,7 @@ export function Resources(_: ScreenProps) {
 
       <div>
         <div className="section-head">
-          <h4>From the Congressional Award</h4>
+          <h2 className="res-title">From the Congressional Award</h2>
           <span className="text-muted small">Official documents · congressionalaward.org</span>
         </div>
         <div className="resource-grid">
@@ -63,15 +62,15 @@ export function Resources(_: ScreenProps) {
 
       <div>
         <div className="section-head">
-          <h4>Mine</h4>
-          <div className="row" style={{ gap: 4 }}>
-            <button className={`chip${filter === 'all' ? ' on' : ''}`} style={{ minHeight: 32, padding: '4px 12px' }} onClick={() => setFilter('all')}>All</button>
-            {RESOURCE_CATEGORIES.map(([k, label]) => <button key={k} className={`chip${filter === k ? ' on' : ''}`} style={{ minHeight: 32, padding: '4px 12px' }} onClick={() => setFilter(k)}>{label}</button>)}
+          <h2 className="res-title">Yours</h2>
+          <div className="row res-filter" role="group" aria-label="Show category">
+            <button className={`chip${filter === 'all' ? ' on' : ''}`} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
+            {RESOURCE_CATEGORIES.map(([k, label]) => <button key={k} className={`chip${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>)}
           </div>
         </div>
         {act.error && <Notice kind="block">{act.error}</Notice>}
         {mine.length === 0 ? (
-          <div className="card pad"><p className="card-body plain">Nothing saved{filter !== 'all' ? ' in this category' : ''} yet. Upload a document or save a link above — a signed validator form, your expedition permit, the syllabus for your language class.</p></div>
+          <div className="card pad"><p className="card-body plain">Nothing saved{filter !== 'all' ? ' in this category' : ''} yet. Upload a document or save a link above: a signed validator form, an expedition permit, a class syllabus.</p></div>
         ) : (
           <div className="split even">
             <ResourceList title="Documents" items={files} empty="No documents in this view." onOpen={open} />
@@ -89,7 +88,7 @@ function ResourceList({ title, items, empty, onOpen }: { title: string; items: R
   const cat = (k: ResourceCategory) => RESOURCE_CATEGORIES.find(c => c[0] === k)?.[1] ?? k;
   return (
     <div className="card pad" style={{ gap: 'var(--space-2)' }}>
-      <div className="card-kicker">{title} · {items.length}</div>
+      <h3 className="side-title">{title} · {items.length}</h3>
       {items.length === 0 && <p className="card-body plain">{empty}</p>}
       {items.map(r => (
         <div key={r.id} className="activity resource-card" style={{ cursor: 'default', alignItems: 'flex-start' }}>
@@ -103,8 +102,8 @@ function ResourceList({ title, items, empty, onOpen }: { title: string; items: R
           <span style={{ display: 'grid', gap: 6, justifyItems: 'end', flex: 'none' }}>
             <span className="tag tag-neutral">{cat(r.category)}</span>
             <span className="row" style={{ gap: 8 }}>
-              <button className="link-btn small" onClick={() => onOpen(r)}>{r.kind === 'link' ? 'Open' : 'Download'}</button>
-              <button className="link-btn small" disabled={busy} onClick={() => void askConfirm({ title: `Delete “${r.title}”?`, body: 'This can’t be undone.', confirm: 'Delete', danger: true }).then(ok => { if (ok) void run(() => api.deleteResource(r)); })}>Delete</button>
+              <button className="btn btn-ghost" onClick={() => onOpen(r)} aria-label={`${r.kind === 'link' ? 'Open' : 'Download'} ${r.title}`}>{r.kind === 'link' ? 'Open' : 'Download'}</button>
+              <button className="btn btn-ghost" disabled={busy} aria-label={`Delete ${r.title}`} onClick={() => void askConfirm({ title: `Delete “${r.title}”?`, body: 'This can’t be undone.', confirm: 'Delete', danger: true }).then(ok => { if (ok) void run(() => api.deleteResource(r)); })}>Delete</button>
             </span>
           </span>
         </div>
@@ -118,7 +117,7 @@ function CategoryPicker({ value, onChange }: { value: ResourceCategory; onChange
     <div style={{ display: 'grid', gap: 6 }}>
       <span className="label-sm">Category</span>
       <div className="row" style={{ gap: 6 }}>
-        {RESOURCE_CATEGORIES.map(([k, label, hint]) => <button key={k} type="button" title={hint} className={`chip${value === k ? ' on' : ''}`} aria-pressed={value === k} style={{ padding: '8px 14px' }} onClick={() => onChange(k)}>{label}</button>)}
+        {RESOURCE_CATEGORIES.map(([k, label, hint]) => <button key={k} type="button" title={hint} className={`chip${value === k ? ' on' : ''}`} aria-pressed={value === k} style={{ padding: '8px 14px', fontSize: 14 }} onClick={() => onChange(k)}>{label}</button>)}
       </div>
     </div>
   );
@@ -138,13 +137,13 @@ function LinkCard({ onDone }: { onDone: () => void }) {
     void run(async () => { await api.addLink({ title: title.trim(), url: href, category, notes: notes.trim() || undefined }); onDone(); });
   };
   return (
-    <form className="card pad" style={{ gap: 'var(--space-3)', border: '2px solid var(--color-accent)' }} onSubmit={submit}>
-      <div className="card-kicker">Save a link</div>
+    <form className="card pad res-form" onSubmit={submit}>
+      <h2 className="side-title">Save a link</h2>
       <div className="form-grid">
-        <Field label="Title"><input className="input" required value={title} onChange={e => setTitle(e.target.value)} placeholder="Rae Lakes permit page" autoFocus /></Field>
+        <Field label="Title"><input className="input" required value={title} onChange={e => setTitle(e.target.value)} placeholder="Trail permit page" autoFocus /></Field>
         <Field label="URL"><input className="input" required value={url} onChange={e => setUrl(e.target.value)} placeholder="recreation.gov/permits/…" inputMode="url" /></Field>
       </div>
-      <Field label="Notes (optional)"><input className="input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Apply by 1 March; lottery opens at 7am PT" /></Field>
+      <Field label="Notes (optional)"><input className="input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Apply by 1 March" /></Field>
       <CategoryPicker value={category} onChange={setCategory} />
       {error && <Notice kind="block">{error}</Notice>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -167,7 +166,7 @@ function UploadCard({ onDone }: { onDone: () => void }) {
 
   const pick = (f: File | undefined) => {
     if (!f) return;
-    if (f.size > MAX_MB * 1048576) { setError(`That file is ${formatBytes(f.size)}; the limit is ${MAX_MB} MB.`); return; }
+    if (f.size > MAX_MB * 1048576) { setError(`That file is ${formatBytes(f.size)}. The limit is ${MAX_MB} MB, so choose a smaller file or save a link to it instead.`); return; }
     setError(null); setFile(f);
     if (!title) setTitle(f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
   };
@@ -179,19 +178,19 @@ function UploadCard({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <form className="card pad" style={{ gap: 'var(--space-3)', border: '2px solid var(--color-accent)' }} onSubmit={submit}>
-      <div className="card-kicker">Upload a document</div>
+    <form className="card pad res-form" onSubmit={submit}>
+      <h2 className="side-title">Upload a document</h2>
       <div className={`drop${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop} onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click(); } }}>
         <input ref={input} type="file" hidden onChange={e => pick(e.target.files?.[0])} accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.heic,.txt,.md,.csv" />
         {file ? (
-          <div style={{ display: 'grid', gap: 2 }}><strong>{file.name}</strong><span className="small muted">{formatBytes(file.size)} · click to choose a different file</span></div>
+          <div style={{ display: 'grid', gap: 2 }}><strong>{file.name}</strong><span className="small muted">{formatBytes(file.size)} · press to choose a different file</span></div>
         ) : (
-          <div style={{ display: 'grid', gap: 2 }}><strong>Drop a file here, or click to choose</strong><span className="small muted">PDF, Word, images, spreadsheets · up to {MAX_MB} MB · private to your account</span></div>
+          <div style={{ display: 'grid', gap: 2 }}><strong>Drop a file here, or press to choose one</strong><span className="small muted">PDF, Word, images, spreadsheets · up to {MAX_MB} MB · only you can see it</span></div>
         )}
       </div>
       <div className="form-grid">
-        <Field label="Title"><input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Signed validator form — Ray Okafor" /></Field>
-        <Field label="Notes (optional)"><input className="input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Covers Feb–Aug pantry shifts" /></Field>
+        <Field label="Title"><input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder="Signed validator form" /></Field>
+        <Field label="Notes (optional)"><input className="input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Covers February to August" /></Field>
       </div>
       <CategoryPicker value={category} onChange={setCategory} />
       {error && <Notice kind="block">{error}</Notice>}

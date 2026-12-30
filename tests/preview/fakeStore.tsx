@@ -107,6 +107,11 @@ const api = new Proxy({} as Record<string, unknown>, {
     if (key === 'friendProfile') return () => Promise.resolve({ id: 'f1', display_name: 'Maya Chen', school: 'Lincoln High School', avatar_url: null, registered_on: '2026-01-10', target_level: 'bm', shares: { goals: false, logs: false, hours: true, target: true }, hours: { vps: 54, pd: 21, pf: 30 }, goals: null, entries: null });
     if (key === 'expeditionMembers') return () => Promise.resolve([]);
     if (key === 'saveExpedition') return async (x: Record<string, unknown>) => { await wait(); snapshot.expeditions = snapshot.expeditions.map(e => (e.id === x.id ? { ...e, ...x } : e)); changed(); };
+    // Resources: saved links and uploads stay in memory for this tab; "opening" one shows a placeholder.
+    if (key === 'addLink') return async (r: { title: string; url: string; category: string; notes?: string }) => { await wait(); snapshot.resources = [{ id: 'r-' + Math.random().toString(36).slice(2, 8), user_id: 'me', kind: 'link', title: r.title, url: r.url, storage_path: null, mime_type: null, size_bytes: null, category: r.category, notes: r.notes ?? null, created_at: new Date().toISOString() } as never, ...snapshot.resources]; changed(); };
+    if (key === 'uploadDocument') return async (f: File, r: { title: string; category: string; notes?: string }) => { await wait(); snapshot.resources = [{ id: 'r-' + Math.random().toString(36).slice(2, 8), user_id: 'me', kind: 'file', title: r.title, url: null, storage_path: 'preview/' + f.name, mime_type: f.type || 'application/octet-stream', size_bytes: f.size, category: r.category, notes: r.notes ?? null, created_at: new Date().toISOString() } as never, ...snapshot.resources]; changed(); };
+    if (key === 'deleteResource') return async (r: { id: string }) => { await wait(); snapshot.resources = snapshot.resources.filter(x => x.id !== r.id); changed(); };
+    if (key === 'documentUrl') return () => Promise.resolve('about:blank');
     if (key === 'removeFriend') return async (id: string) => { await wait(); social.friends = social.friends.filter(f => f.friendship_id !== id); changed(); };
     if (key === 'mediaUrls') return () => Promise.resolve({});
     if (key === 'sendGoal' || key === 'resendApproval') return () => Promise.resolve({ sent: [{ approver_email: 'validator@example.org', items: 1 }], failed: [] });
