@@ -1,7 +1,7 @@
 // What the Home screen shows: the headline, one jar per area, the level card.
 // Built only from what derive.ts already works out (areaProgress, ladder, gate), so the
 // numbers always match the rest of the app. Pure: no React, no network, so tests/home can check it.
-import { AREAS, GOAL_AREAS, GOAL_STATUS, type AreaKey, type GoalArea, type Level } from './data';
+import { AREAS, GOAL_AREAS, GOAL_STATUS, type AreaKey, type GoalArea, type Level, type Screen } from './data';
 import type { Activity, ApprovalRequest, Entry, EntryStatus } from './types';
 import { activityById, areaProgress, decisionFor, expeditionCredit, expeditionMeets, expeditionSummary, gate, hoursByArea, isSelfReported, ladder, logWarnings, openRequestFor, sessionWarnings, type DerivedTask, type LogForm, type Snapshot, type Timeline, type Warning } from './derive';
 import { addDays, addMonths, fmtDate, toISODate } from './lib/dates';
@@ -396,4 +396,39 @@ export function levelRows(s: Snapshot, t: Timeline): LevelRow[] {
       status: l.earned ? `You've met every requirement for the ${l.name}` : `Still to do: ${list(missing)}`,
     };
   });
+}
+
+// ─── Record book: where each open item is fixed (SPEC §8) ───────────────────
+// recordBookSections (derive.ts, not changed) gives each section's open items as sentences.
+// This reads the section number and the sentence and says which screen fixes it.
+export type SettingsPart = 'activities' | 'profile' | 'account';
+export interface BookFix { label: string; screen: Screen; param?: string }
+
+export function bookFix(section: string, issue: string): BookFix | null {
+  const n = Number(section);
+  if (n === 1) return { label: 'Add it in Settings', screen: 'settings', param: 'profile' };
+  if (n === 2) {
+    const g = GOAL_AREAS.find(x => issue.startsWith(x.name));
+    if (!g) return { label: 'Open Goals', screen: 'goals' };
+    const label = / not written$/.test(issue) ? 'Write it' : /returned/.test(issue) ? 'Fix it' : /draft/.test(issue) ? 'Send it' : 'Open goal';
+    return { label, screen: 'goals', param: g.key };
+  }
+  if (n >= 3 && n <= 5) {
+    const area = AREAS[n - 3].key;
+    if (/ has no validator$/.test(issue)) return { label: 'Add a validator', screen: 'settings', param: 'activities' };
+    if (/ h short of /.test(issue)) return { label: 'Log hours', screen: 'log', param: area };
+    return { label: 'Go to Home', screen: 'dash' };   // sent / logged / returned entries are handled on Home
+  }
+  if (n === 6) return / no trip leader /.test(issue) ? { label: 'Add the trip leader', screen: 'exp' } : { label: 'Open Expedition', screen: 'exp' };
+  if (n === 7) return { label: 'Add in Settings', screen: 'settings', param: 'activities' };
+  if (n === 8 && /^Name your advisor/.test(issue)) return { label: 'Add in Settings', screen: 'settings', param: 'profile' };
+  return null;   // e.g. "Final advisor sign-off happens after…": nothing to press yet
+}
+
+/** The record book's section states in the shared status words. The print view keeps its own wording. */
+export function bookStateWords(state: string): StatusWords {
+  if (state === 'Complete') return { words: 'Done', tone: 'done' };
+  if (state === 'Blocked') return { words: 'Needs attention', tone: 'problem' };
+  if (state === 'In progress') return { words: 'In progress', tone: 'waiting' };
+  return { words: 'Last step', tone: 'plain' };   // 'Pending': the advisor's final sign-off, or a section with nothing in it yet
 }
