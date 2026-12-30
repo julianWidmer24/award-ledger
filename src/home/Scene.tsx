@@ -1,6 +1,6 @@
 // The top of Home: headline, pill, the forest with the cabin and level icon, and the three jars.
 // Takes plain values only, so any state can be shown with made-up numbers.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AreaKey, LevelId } from '../data';
 import { HOME_AREA_NAME, type JarModel, type LevelCard as LevelCardModel } from '../homeModel';
 import { OUT, SPRING, move, shakeJar } from '../motion/motion';
@@ -38,8 +38,45 @@ const WEB_JAR_X: Record<AreaKey, number> = { vps: 16.67, pd: 50, pf: 83.33 };
 export function Scene(p: SceneProps) {
   const [cardOpen, setCardOpen] = useState(false);
   const iconRef = useRef<HTMLButtonElement>(null);
-  const closeCard = () => { setCardOpen(false); requestAnimationFrame(() => iconRef.current?.focus()); };
   const phone = p.layout === 'phone';
+  const section = useRef<HTMLElement>(null);
+  // The level card grows out of the icon above the cabin and shrinks back into it.
+  const iconAt = useRef<DOMRect | null>(null);    // where the icon was when the card opened
+  const shape = useRef({ from: '', to: '' });     // the card's clip at its smallest and largest
+  const closing = useRef(false);
+  const cardEl = () => section.current?.querySelector<HTMLElement>(phone ? '.scene-card-open' : '.level-card') ?? null;
+  const openCard = () => { iconAt.current = iconRef.current?.getBoundingClientRect() ?? null; closing.current = false; setCardOpen(true); };
+  const closeCard = () => {
+    if (closing.current) return;
+    let over = false;
+    const done = () => { if (over) return; over = true; closing.current = false; setCardOpen(false); requestAnimationFrame(() => iconRef.current?.focus()); };
+    const el = cardEl();
+    const a = move(el, [{ clipPath: shape.current.to }, { clipPath: shape.current.from }], { duration: 300, easing: 'cubic-bezier(.4,0,.8,.4)', fill: 'forwards' });
+    if (!a) return done();
+    closing.current = true;
+    move(el?.querySelector('.level-card-body'), [{ opacity: 1 }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 160, fill: 'forwards' });
+    a.onfinish = done;
+    a.oncancel = done;
+    setTimeout(done, 360);   // closes even if the browser holds the animation back
+  };
+  useLayoutEffect(() => {
+    const el = cardEl();
+    if (!cardOpen) {
+      // Back in the forest: on phone the picture comes back, so let it fade in rather than jump.
+      if (phone && shape.current.from) move(pic.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+      return;
+    }
+    if (!el) return;
+    const box = el.getBoundingClientRect(), icon = iconAt.current;
+    const x = icon ? icon.left + icon.width / 2 - box.left : box.width / 2;
+    const y = icon ? icon.top + icon.height / 2 - box.top : box.height * .3;
+    const r = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y));
+    const start = icon ? Math.min(icon.width, icon.height) / 2 : 0;
+    shape.current = { from: `circle(${start}px at ${x}px ${y}px)`, to: `circle(${r}px at ${x}px ${y}px)` };
+    move(el, [{ clipPath: shape.current.from }, { clipPath: shape.current.to }], { duration: 420 });
+    move(el.querySelector('.level-card > :first-child'), [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: SPRING, delay: 60, fill: 'backwards' });
+    move(el.querySelector('.level-card-body'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 140, fill: 'backwards' });
+  }, [cardOpen]);  // eslint-disable-line react-hooks/exhaustive-deps
   const svg = useRef<SVGSVGElement>(null);
   const pic = useRef<HTMLDivElement>(null);
   const areas = useRef<Partial<Record<AreaKey, HTMLDivElement | null>>>({});
@@ -67,14 +104,13 @@ export function Scene(p: SceneProps) {
   // A save that completes the level: the card opens out of the icon and the bell rings.
   useEffect(() => {
     if (!p.celebrate) return;
-    setCardOpen(true);
+    openCard();
     chime(PITCH_LEVEL);
-    requestAnimationFrame(() => move(pic.current?.querySelector('.level-card'), [{ clipPath: 'circle(0% at 50% 30%)' }, { clipPath: 'circle(130% at 50% 30%)' }], { duration: 480 }));
   }, [p.celebrate]);
 
   const levelButton = (
     <button ref={iconRef} type="button" className="scene-level-btn" aria-expanded={cardOpen}
-      aria-label={`See what is left for the ${p.levelName}`} onClick={() => setCardOpen(true)} />
+      aria-label={`See what is left for the ${p.levelName}`} onClick={openCard} />
   );
   const card = <LevelCard level={p.level} card={p.card} onClose={closeCard} compact={phone} />;
   const head = (
@@ -85,7 +121,7 @@ export function Scene(p: SceneProps) {
   );
 
   return (
-    <section className={`home-scene ${p.layout}`} aria-label="Progress by program area">
+    <section ref={section} className={`home-scene ${p.layout}`} aria-label="Progress by program area">
       {phone && cardOpen ? <div className="scene-card-open">{head}{card}</div> : (
         <div ref={pic} className="scene-pic">
           <svg ref={svg} role="img" aria-label={p.label} viewBox={phone ? '0 142 390 246' : '0 78 1080 520'} className="scene-svg">
