@@ -1,6 +1,7 @@
 // Stands in for src/store.tsx in the preview, with the complete made-up participant from
 // tests/print/fixtures.ts. ?state= picks what the frame shows:
-//   ok (default) · refresh-error · first-error · loading · signed-out
+//   ok (default) · refresh-error · first-error · loading · signed-out · recovering (after a reset link)
+// ?who=new is a brand-new account: the welcome tour, then the first hours.
 // ?sidebar=hidden starts with the sidebar hidden.
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { completeSnapshot, incompleteSnapshot } from '../print/fixtures';
@@ -11,7 +12,12 @@ localStorage.setItem('award-ledger:sidebar', new URLSearchParams(location.search
 const now = new Date().toISOString();
 
 // ?who=incomplete uses the participant who is still missing things (more tasks to show).
-const snapshot = new URLSearchParams(location.search).get('who') === 'incomplete' ? incompleteSnapshot() : completeSnapshot();
+const who = new URLSearchParams(location.search).get('who');
+const snapshot = who === 'incomplete' ? incompleteSnapshot() : completeSnapshot();
+if (who === 'new') {
+  Object.assign(snapshot, { activities: [], entries: [], goals: [], expeditions: [], memberships: [], expeditionInvites: [], resources: [], approvals: [] });
+  snapshot.profile = { ...snapshot.profile, onboarded_at: null, birthday: null, registered_on: null, school: null, advisor_name: null, target_level: 'bc' };
+}
 // ?level=bc|sc|gc|bm|sm|gm sets the target level; ?birthday=none and ?entries=none show those states.
 const q = new URLSearchParams(location.search);
 if (q.get('level')) snapshot.profile.target_level = q.get('level')!;
@@ -36,6 +42,7 @@ const ok = () => Promise.resolve();
 // as if offline; ?activities=none starts with no activities (Log hours opens on "Add your first activity").
 if (q.get('activities') === 'none') { snapshot.activities = []; snapshot.entries = []; }
 let changed = () => {};
+let signOut = () => {};
 const wait = () => new Promise(r => setTimeout(r, 400));
 const api = new Proxy({} as Record<string, unknown>, {
   get: (_t, key: string) => {
@@ -78,6 +85,7 @@ const api = new Proxy({} as Record<string, unknown>, {
       if (accept && inv) snapshot.expeditions = [...snapshot.expeditions, inv.expedition];
       changed();
     };
+    if (key === 'signOut') return async () => signOut();
     if (key === 'deleteEntry') return async (id: string) => { await wait(); snapshot.entries = snapshot.entries.filter(e => e.id !== id); changed(); };
     if (key === 'addActivity') return async (a: Record<string, unknown>) => {
       await wait();
@@ -101,10 +109,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => { setError(null); }, []);
   const [version, setVersion] = useState(0);
   changed = () => setVersion(v => v + 1);
+  const [recovering, setRecovering] = useState(state === 'recovering');
+  const [signedOut, setSignedOut] = useState(state === 'signed-out');
+  signOut = () => setSignedOut(true);
   const value = {
     version, current: { ...snapshot },
-    session: state === 'signed-out' ? null : { user: { id: snapshot.profile.id, email: 'participant@example.org' } },
-    authReady: true, recovering: false, setRecovering: () => {},
+    session: signedOut ? null : { user: { id: snapshot.profile.id, email: 'participant@example.org' } },
+    authReady: true, recovering, setRecovering,
     snapshot: state === 'loading' || state === 'first-error' ? null : snapshot,
     social: { ...social }, feed: [], mediaUrl: () => undefined, loading: false, error, reload, api,
   };

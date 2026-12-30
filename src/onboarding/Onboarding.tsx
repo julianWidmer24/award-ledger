@@ -4,11 +4,13 @@ import { useSnapshot, useStore } from '../store';
 import { ActivityForm, CheckIcon, Field, Notice, cleanDraft, emptyActivity, useAsync } from '../components/ui';
 import { dateProblems } from '../derive';
 import { addYears, fmtDate, parseISODate, startOfToday, toISODate } from '../lib/dates';
+import { JarIcon } from '../home/Jar';
+import { fireflyGlow } from '../homeModel';
 
 const STEPS = ['Welcome', 'About you', 'Target level', 'Activities', 'Friends', 'Ready'] as const;
 
-/** Five-step welcome sequence shown once after sign-up (and again from Settings → “Show the welcome tour”). */
-export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boolean }) {
+/** Six-step welcome tour, shown once after sign-up (and again from Settings → “Show the welcome tour”). */
+export function Onboarding({ onDone, replay }: { onDone: (to?: 'log') => void; replay: boolean }) {
   const { api, social } = useStore();
   const s = useSnapshot();
   const p = s.profile;
@@ -41,14 +43,17 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
     setStep(x => Math.min(STEPS.length - 1, x + 1));
     window.scrollTo({ top: 0 });
   };
-  const finish = async () => {
+  const finish = async (to?: 'log') => {
     // "Skip tour" with invalid details typed in: leave without saving them.
-    if (replay && aboutProblems.length) { onDone(); return; }
-    if (await saveProfile(true)) onDone();
+    if (replay && aboutProblems.length) { onDone(to); return; }
+    if (await saveProfile(true)) onDone(to);
   };
+  // One jar fills a little at each step (SPEC §8).
+  const fill = (step + 1) / STEPS.length;
 
   return (
     <div className="onboard">
+      <div className="onboard-head">
       <ol className="steps" aria-label="Progress">
         {STEPS.map((label, i) => (
           <li key={label} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
@@ -57,14 +62,15 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
           </li>
         ))}
       </ol>
-      <div className="step-progress" aria-hidden="true"><div style={{ width: `${(step + 1) / STEPS.length * 100}%` }} /></div>
+      <span className="onboard-jar"><JarIcon area="vps" pct={fill} glow={fireflyGlow(fill)} width={40} /></span>
+      </div>
 
       <div className="card onboard-card">
         <div key={step} className={`onboard-panel${dir === 'back' ? ' back' : ''}`}>
         {step === 0 && (
-          <Panel kicker={replay ? 'Welcome back' : 'Welcome'} title={replay ? 'A quick tour of Award Ledger' : `Hi ${p.display_name.split(' ')[0]}. Here's how this works.`}>
-            <p style={{ fontSize: 15.5, lineHeight: 1.55, maxWidth: '62ch' }}>
-              The <strong>Congressional Award</strong> is earned by setting goals and logging hours in three program areas, plus an expedition — all before your 24th birthday. Higher levels need more hours, longer expeditions, and a minimum amount of time since you registered. Award Ledger keeps the record for you and shows whether you're on pace.
+          <Panel title={replay ? 'A quick tour of Award Ledger' : `Hi ${p.display_name.split(' ')[0]}. Here's how this works.`}>
+            <p style={{ fontSize: 16, lineHeight: 1.55, maxWidth: '62ch' }}>
+              The <strong>Congressional Award</strong> asks for goals and hours in three program areas, plus an expedition, all finished before your 24th birthday. Higher levels need more hours, a longer expedition and more months since you registered. Award Ledger keeps the record and shows whether you're on pace.
             </p>
             <div className="intro-grid">
               {AREAS.map(a => (
@@ -77,20 +83,20 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
               <div className="intro-tile">
                 <div className="card-kicker">Plus one trip</div>
                 <div style={{ fontFamily: 'var(--font-heading)', fontSize: 17 }}>Expedition / Exploration</div>
-                <p className="small muted" style={{ margin: 0, lineHeight: 1.45 }}>From a single day out to four consecutive overnights at Gold Medal — planned by you, in an unfamiliar environment.</p>
+                <p className="small muted" style={{ margin: 0, lineHeight: 1.45 }}>From one day out to four nights in a row for the Gold Medal. You plan it, somewhere new to you.</p>
               </div>
             </div>
             <div className="intro-grid" style={{ marginTop: 4 }}>
-              <HowTile n="1" title="Log as you go">Each session attaches to an activity with a named adult validator. Rules are checked before you save.</HowTile>
-              <HowTile n="2" title="Watch your pace">Rings, a ledger, or pace cards — pick the view that motivates you. Behind-pace areas turn terracotta.</HowTile>
-              <HowTile n="3" title="Export the record book">When every section is complete, the structured record book is ready for your advisor to sign.</HowTile>
+              <HowTile n="1" title="Log as you go">Each session belongs to an activity with an adult validator. The rules are checked before you save.</HowTile>
+              <HowTile n="2" title="Watch the jars fill">Each area is a jar on Home. It fills with fireflies as you log, and says whether you're on pace.</HowTile>
+              <HowTile n="3" title="Print the record book">When every section is complete, the record book is ready for your advisor to sign.</HowTile>
             </div>
           </Panel>
         )}
 
         {step === 1 && (
-          <Panel kicker="About you" title="Two dates set your whole timeline">
-            <p className="text-muted" style={{ maxWidth: '60ch' }}>Hours only count from the day you registered with the program, and everything must be finished before you turn 24. We use these two dates for the deadline, the pace math and the time gates.</p>
+          <Panel title="Two dates set your timeline">
+            <p className="text-muted" style={{ maxWidth: '60ch' }}>Hours count from the day you registered with the program, and everything must be finished before you turn 24. These two dates set your deadline, your pace and when each level opens.</p>
             <div className="form-grid">
               <Field label="Your name"><input className="input" value={form.display_name} onChange={e => set({ display_name: e.target.value })} autoComplete="name" /></Field>
               <Field label="School (optional)" hint="Shown to friends next to your name."><input className="input" value={form.school} onChange={e => set({ school: e.target.value })} placeholder="UC Berkeley · Chem E" /></Field>
@@ -109,8 +115,8 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
         )}
 
         {step === 2 && (
-          <Panel kicker="Target level" title="Which level are you aiming for?">
-            <p className="text-muted" style={{ maxWidth: '60ch' }}>Levels build on each other — hours carry forward, so you earn each one on the way up. Pick the one you're working toward; you can change it any time from the dashboard.</p>
+          <Panel title="Which level are you aiming for?">
+            <p className="text-muted" style={{ maxWidth: '60ch' }}>Levels build on each other: your hours count toward every level on the way up. Pick the one you're working toward. You can change it any time on Home, under Levels.</p>
             <div className="level-grid">
               {LEVELS.map(l => (
                 <button key={l.id} className={`ladder-step${form.target_level === l.id ? ' on' : ''}`} aria-pressed={form.target_level === l.id} onClick={() => set({ target_level: l.id })}
@@ -129,12 +135,12 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
         {step === 4 && <FriendsStep code={p.friend_code} friendCount={social.friends.length} />}
 
         {step === 5 && (
-          <Panel kicker="Ready" title="You're set. Here's what to do first.">
-            <p className="text-muted" style={{ maxWidth: '60ch' }}>Your dashboard has a short checklist that ticks itself off as you use the app. Three things worth doing this week:</p>
+          <Panel title="You're set. Here's what to do first.">
+            <p className="text-muted" style={{ maxWidth: '60ch' }}>Home has a short checklist that ticks itself off as you go. Three things to do this week:</p>
             <ol className="ready-list">
-              <li><strong>Write a goal for each area.</strong> The award wants goals dated before the hours start, and your advisor signs each version.</li>
-              <li><strong>Log a session</strong> — even a past one from after {form.registered_on ? fmtDate(parseISODate(form.registered_on)!) : 'your registration date'}. It takes four taps.</li>
-              <li><strong>Send entries for validation in batches.</strong> Entries go Logged → Sent → Validated; the record book counts all three but flags what's unvalidated.</li>
+              <li><strong>Log your first hours.</strong> A past session counts too, if it was after {form.registered_on ? fmtDate(parseISODate(form.registered_on)!) : 'your registration date'}. It takes a few taps.</li>
+              <li><strong>Write a goal for each area.</strong> Goals should be dated before the hours start, and your advisor signs each version.</li>
+              <li><strong>Send your hours to validators.</strong> Each entry goes from Ready to send, to With your validator, to Confirmed. The record book shows which ones are still waiting.</li>
             </ol>
             <Notice kind="ok">Your friend code is <strong>{p.friend_code}</strong>. It's always on the Friends page.</Notice>
           </Panel>
@@ -150,7 +156,10 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
             {(step === 3 || step === 4) && <span className="small muted">Optional</span>}
             {step < STEPS.length - 1
               ? <button className="btn btn-primary" onClick={() => void next()} disabled={busy || (step === 1 && aboutProblems.length > 0)}>{busy ? 'Saving…' : step === 0 ? "Let's set up" : 'Continue'}</button>
-              : <button className="btn btn-primary" onClick={() => void finish()} disabled={busy}>{busy ? 'Saving…' : 'Go to my dashboard'}</button>}
+              : <>
+                  <button className="btn btn-secondary" onClick={() => void finish()} disabled={busy}>Go to Home</button>
+                  <button className="btn btn-primary" onClick={() => void finish('log')} disabled={busy}>{busy ? 'Saving…' : s.entries.length ? 'Log hours' : 'Log your first hours'}</button>
+                </>}
           </div>
         </div>
       </div>
@@ -158,13 +167,10 @@ export function Onboarding({ onDone, replay }: { onDone: () => void; replay: boo
   );
 }
 
-function Panel({ kicker, title, children }: { kicker: string; title: string; children: ReactNode }) {
+function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
-      <div>
-        <h6 className="eyebrow">{kicker}</h6>
-        <h2 style={{ margin: 0 }}>{title}</h2>
-      </div>
+      <h2 style={{ margin: 0 }}>{title}</h2>
       {children}
     </div>
   );
@@ -186,9 +192,9 @@ function ActivitiesStep() {
   const [adding, setAdding] = useState(s.activities.length === 0);
   const active = s.activities.filter(a => !a.archived);
   return (
-    <Panel kicker="Activities" title="What will you be logging?">
+    <Panel title="What will you be logging?">
       <p className="text-muted" style={{ maxWidth: '60ch' }}>
-        An <strong>activity</strong> is a recurring thing you do — a volunteering shift, a lesson, a training session. Every activity needs a <strong>validator</strong>: an adult who supervises it, isn't related to you, and can confirm your hours. Add one now or skip and do it when you first log.
+        An <strong>activity</strong> is something you do regularly, like a volunteering shift, a lesson or a training session. Each one needs a <strong>validator</strong>: an adult who supervises it, isn't related to you, and can confirm your hours. Add one now, or skip and add it when you first log.
       </p>
       {active.length > 0 && (
         <div style={{ display: 'grid', gap: 6 }}>
@@ -221,8 +227,8 @@ function FriendsStep({ code, friendCount }: { code: string; friendCount: number 
   const [sent, setSent] = useState<string | null>(null);
   const { busy, error, run } = useAsync();
   return (
-    <Panel kicker="Friends" title="Working on it together">
-      <p className="text-muted" style={{ maxWidth: '60ch' }}>Friends see your hours per area, this week's hours, your target level and whether you're on pace — and you see theirs. Your written goals, your log and activity names stay private unless you turn them on. Descriptions, validators and contact details are never shared, and there's no leaderboard. Change any of this on the Friends page.</p>
+    <Panel title="Working on it together">
+      <p className="text-muted" style={{ maxWidth: '60ch' }}>Friends see your hours in each area, this week's hours, your target level and whether you're on pace, and you see theirs. Your goals, your log and activity names stay private unless you turn them on. Notes, validators and contact details are never shared, and there's no leaderboard. You can change this on the Friends page.</p>
       <div className="friend-code-card">
         <div>
           <div className="label-sm">Your friend code</div>

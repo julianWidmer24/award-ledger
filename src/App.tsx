@@ -109,13 +109,14 @@ function Shell() {
 
   if (!authReady) return <LoadingSkeleton />;
   if (!session) return <AuthScreen />;
-  if (recovering) return <ResetPassword onDone={() => { setRecovering(false); go('dash'); }} />;
+  if (recovering) return <ResetPassword onDone={() => { setRecovering(false); go('dash'); }} onCancel={() => { setRecovering(false); void api.signOut(); }} />;
   // The full error page is only for a first load that fails. Once data is on screen,
   // a failed refresh shows a bar instead (Frame), so a good save is never hidden behind it.
   if (error && !snapshot) return <Centered><p>Couldn't load your data: {error}</p><div className="row" style={{ justifyContent: 'center' }}><button className="btn btn-primary" onClick={() => void reload()}>Try again</button><button className="btn btn-secondary" onClick={() => void api.signOut()}>Sign out</button></div></Centered>;
   if (!snapshot) return <LoadingSkeleton />;
   if (!snapshot.profile.onboarded_at || replayTour) {
-    return <Onboarding onDone={() => { setReplayTour(false); go('dash'); }} replay={replayTour} />;
+    // The tour's last step can open Log hours straight away, so a new account reaches its first saved hours.
+    return <Onboarding onDone={to => { setReplayTour(false); go(to ?? 'dash'); }} replay={replayTour} />;
   }
 
   return (

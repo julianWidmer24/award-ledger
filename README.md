@@ -132,7 +132,14 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory tests/.preview-out
 
 Then open <http://localhost:4173/?who=incomplete#/>. The options above go before the `#`, joined with `&` (for example `?who=incomplete&fail=save#/log`), and the screen after it (`#/log`, `#/goals`). Saving, sending, cancelling, editing, Aim for this, and Accept or Decline on requests all change the made-up data until you reload; `fail=answer` makes Accept and Decline fail as if offline. Stop the server with Ctrl+C.
 
-`tests/home/` checks the Home numbers, the Log hours rules (which messages block Save, and which field each sits next to) and the Home tabs (status words, the next step, when a task counts as done); `HomeFlow.test.tsx` walks log, send, fix a returned entry, resend and cancel on Home. `tests/log/` runs the real Log hours panel in jsdom, a pretend browser: one entry per double click, nothing lost when saving fails or the panel closes, focus returned, and Undo. Testing Library there uses the app's own React (`tests/.npmrc` keeps npm from installing a second copy).
+First-visit screens in the preview (phase 5):
+
+- `?state=signed-out#/`: sign in, create account and forgot password. `fail=signin` (wrong password) or `fail=signup` (email already used) shows those messages. Signing in opens the app. Adding `#error=access_denied&error_code=otp_expired` instead of `#/` shows what an expired email link says.
+- `?state=recovering#/`: choose a new password after a reset link. `fail=reset` shows the expired-link message.
+- `?who=new#/`: a brand-new account, from the welcome tour to the first saved hours.
+- `?approval=entries#/approve/demo`: the page a validator opens from the email. Also `approval=goal` (advisor), `used`, `expired`, `cancelled`, `replaced`, `invalid` and `offline`. After you submit an answer, reloading shows "Already answered", as the real link does. A new tab starts with a fresh request.
+
+`tests/home/` checks the Home numbers, the Log hours rules (which messages block Save, and which field each sits next to) and the Home tabs (status words, the next step, when a task counts as done); `HomeFlow.test.tsx` walks log, send, fix a returned entry, resend and cancel on Home. `tests/auth/` checks the sign-in messages, a new account going from the welcome tour to its first saved hours, and the approval page opening without an account. `tests/log/` runs the real Log hours panel in jsdom, a pretend browser: one entry per double click, nothing lost when saving fails or the panel closes, focus returned, and Undo. Testing Library there uses the app's own React (`tests/.npmrc` keeps npm from installing a second copy).
 
 The Edge Function's own logic is tested with [Deno](https://deno.com) against a fake Supabase on localhost, with email in log mode:
 
