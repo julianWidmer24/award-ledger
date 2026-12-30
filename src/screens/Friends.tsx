@@ -96,9 +96,9 @@ function ManageFriends({ count, code, children }: { count: number; code: string;
           <span className="manage-title">Manage friends</span>
           <span className="small muted">{count} {count === 1 ? 'friend' : 'friends'} · your code {code}</span>
         </span>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
+        <svg key={String(open)} className="icon-swap" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} /></svg>
       </button>
-      {open && <div id={id} className="stack">{children}</div>}
+      {open && <div id={id} className="stack reveal">{children}</div>}
     </section>
   );
 }

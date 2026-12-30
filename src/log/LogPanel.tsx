@@ -10,6 +10,7 @@ import { errorMessage } from '../lib/supabase';
 import { useSnapshot, useStore } from '../store';
 import { useViewport } from '../frame/Frame';
 import { ActivityForm, DurationInput, Notice, cleanDraft, emptyActivity, fmtMins } from '../components/ui';
+import { SPRING, move } from '../motion/motion';
 
 export interface SavedEntry { id: string; mins: number; activityName: string; area: AreaKey; form: LogForm }
 
@@ -120,6 +121,8 @@ export function LogPanel({ area, onClose, onSaved }: LogPanelProps) {
   const opener = useRef<HTMLElement | null>(null);
   const [place, setPlace] = useState<CSSProperties>({});
   const closing = useRef(false);
+  /** Where the opening button was, for the web panel to grow out of. */
+  const from = useRef<DOMRect | null>(null);
   const close = () => { if (closing.current) return; closing.current = true; onClose(); };
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -130,6 +133,7 @@ export function LogPanel({ area, onClose, onSaved }: LogPanelProps) {
     // On the web the panel grows out of the button that opened it.
     if (!phone) {
       const r = opener.current?.getBoundingClientRect();
+      from.current = r && r.width ? r : null;
       const vw = window.innerWidth, vh = window.innerHeight, w = Math.min(PANEL_WIDTH, vw - 32);
       const left = r ? Math.min(Math.max(16, r.left), vw - w - 16) : (vw - w) / 2;
       const top = r ? Math.min(Math.max(16, r.top), Math.max(16, vh - 600)) : Math.max(16, vh * 0.08);
@@ -148,6 +152,18 @@ export function LogPanel({ area, onClose, onSaved }: LogPanelProps) {
     };
   }, []);  // placed once, when it opens
 
+  // On the web the panel opens out of the button's outline (280ms) and its contents fade in (SPEC §9).
+  // Nothing waits for it: the panel can be used straight away.
+  useEffect(() => {
+    const el = panel.current, b = from.current;
+    if (phone || !el || !b || !place.width) return;
+    from.current = null;
+    const a = el.getBoundingClientRect(), px = (v: number) => Math.max(0, v).toFixed(1) + 'px';
+    const start = `inset(${px(b.top - a.top)} ${px(a.right - b.right)} ${px(a.bottom - b.bottom)} ${px(b.left - a.left)} round 10px)`;
+    move(el, [{ clipPath: start }, { clipPath: 'inset(0px 0px 0px 0px round 16px)' }], { duration: 280 });
+    [...el.children].slice(1).forEach(c => move(c, [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 200, delay: 70, fill: 'backwards' }));
+  }, [place]);  // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const d = dialog.current!;
     // Escape: the browser fires "cancel". Chrome can also close the dialog by itself on a second Escape.
@@ -165,26 +181,33 @@ export function LogPanel({ area, onClose, onSaved }: LogPanelProps) {
     drag.current = { y: e.clientY, dy: 0 };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
+  // It follows the finger down; pulled up past its edge it stretches a little, then springs back (SPEC §9).
   const onDrag = (e: ReactPointerEvent) => {
     if (!drag.current || !panel.current) return;
-    drag.current.dy = Math.max(0, e.clientY - drag.current.y);
-    panel.current.style.transform = `translateY(${drag.current.dy}px)`;
+    const raw = e.clientY - drag.current.y;
+    drag.current.dy = raw >= 0 ? raw : -Math.min(36, Math.sqrt(-raw) * 3);
+    panel.current.style.transform = `translateY(${drag.current.dy.toFixed(1)}px)`;
   };
   const onDrop = () => {
-    if (!drag.current || !panel.current) return;
+    const p = panel.current;
+    if (!drag.current || !p) return;
     const far = drag.current.dy > 90;
     drag.current = null;
-    if (far) { close(); return; }
-    panel.current.style.transition = 'transform .2s var(--ease-out)';
-    panel.current.style.transform = '';
-    setTimeout(() => { if (panel.current) panel.current.style.transition = ''; }, 220);
+    const cur = p.style.transform || 'none';
+    if (far) {
+      const a = move(p, [{ transform: cur }, { transform: `translateY(${p.offsetHeight}px)` }], { duration: 180, fill: 'forwards' });
+      if (a) a.onfinish = close; else close();
+      return;
+    }
+    p.style.transform = '';
+    if (cur !== 'none') move(p, [{ transform: cur }, { transform: 'none' }], { duration: 380, easing: SPRING });
   };
 
   const messages = (field: LogField) => placed[field].map(w => <Notice key={w.text} kind={w.block ? 'block' : 'info'}>{w.text}</Notice>);
   // Only a press that starts and ends on the dimmed page closes it (not a text selection dragged out of the panel).
   const downOnScrim = useRef(false);
 
-  // Rendered at the end of <body>, so nothing on Home (such as its fade-in) can reach it.
+  // Rendered at the end of <body>, so nothing on Home's layout can reach it.
   return createPortal(
     <dialog ref={dialog} className={`log-dialog ${phone ? 'as-sheet' : 'as-panel'}`} aria-labelledby={titleId}
       onPointerDown={e => { downOnScrim.current = e.target === e.currentTarget; }}

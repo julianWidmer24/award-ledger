@@ -12,6 +12,7 @@ import { ThisWeek } from '../home/ThisWeek';
 import { EntriesTab } from '../home/EntriesTab';
 import { LevelsTab } from '../home/LevelsTab';
 import { useViewport } from '../frame/Frame';
+import { still } from '../motion/motion';
 
 /** The tab last chosen, kept while the page is open. */
 let lastTab: HomeTab = 'week';
@@ -49,9 +50,20 @@ export function Dashboard({ go, log, onCloseLog }: DashboardProps) {
   const onSaved = (e: SavedEntry) => { setSaved({ ...e, n: (saved?.n ?? 0) + 1 }); onCloseLog(); };
   useEffect(() => {
     if (!saved || saved.undone) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    requestAnimationFrame(() => savedRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' }));
+    requestAnimationFrame(() => savedRef.current?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'nearest' }));
   }, [saved?.n]);  // once per save
+  // A save that completes the target level: after a moment the level card opens with a chime (SPEC §9).
+  // "Completes" means: earned now, and not earned without the entry just saved.
+  const [celebrate, setCelebrate] = useState(0);
+  const handled = useRef(0);
+  const completedBySave = !!saved && !saved.undone && card.earned && s.entries.some(e => e.id === saved.id)
+    && !levelCard({ ...s, entries: s.entries.filter(e => e.id !== saved.id) }, target, t).earned;
+  useEffect(() => {
+    if (!saved || !completedBySave || handled.current === saved.n) return;
+    handled.current = saved.n;
+    const n = saved.n, id = setTimeout(() => setCelebrate(n), still() ? 0 : 1500);
+    return () => clearTimeout(id);
+  }, [saved?.n, completedBySave]);  // eslint-disable-line react-hooks/exhaustive-deps
   const undoSave = () => {
     if (!saved) return;
     void run(async () => {
@@ -66,7 +78,7 @@ export function Dashboard({ go, log, onCloseLog }: DashboardProps) {
       <Scene layout={viewport === 'phone' ? 'phone' : 'web'} headline={head.text} pill={pillText(target, card.earned)}
         level={target.id} levelName={target.name} jars={jarList} card={card} label={sceneLabel(jarList)}
         hasDeadline={!!t.deadline} empty={s.entries.length === 0} onSettings={() => go('settings')} onLog={() => go('log')}
-        pulse={saved && !saved.undone ? { area: saved.area, n: saved.n } : null} />
+        pulse={saved && !saved.undone ? { area: saved.area, n: saved.n } : null} celebrate={celebrate} />
       {log && <LogPanel area={log.area} onClose={onCloseLog} onSaved={onSaved} />}
 
       <HomeTabs tab={tab} onTab={setTab} notice={<>

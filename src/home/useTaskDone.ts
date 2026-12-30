@@ -9,7 +9,7 @@ let acting: DerivedTask | null = null;
 let doneList: DerivedTask[] = [];
 
 /** How long the finished task shows its check before it moves to Done. */
-export const PULSE_MS = 750;
+export const PULSE_MS = 760;   // the task-done pulse in the reference files (SPEC §9)
 
 export interface Celebrating { task: DerivedTask; wasNext: boolean; index: number }
 

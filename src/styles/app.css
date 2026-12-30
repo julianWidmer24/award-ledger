@@ -447,7 +447,11 @@
 .area-bar { position: relative; height: 32px; margin: 6px 14px 0 0; }
 .area-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; border-radius: 4px; background: var(--line); }
 .area-bar-fill { position: absolute; left: 0; bottom: 0; height: 8px; border-radius: 4px; background: var(--progress); }
-.area-bug { position: absolute; bottom: 2px; margin-left: -18px; pointer-events: none; }
+/* The bar's firefly is a 44px button (pressed, it does a trick); the drawing sits at its bottom left as before. */
+.area-bug { position: absolute; bottom: -4px; margin-left: -22px; width: 44px; height: 44px; padding: 0 0 6px 4px; display: flex; align-items: flex-end; border: 0; border-radius: 50%; background: transparent; cursor: pointer; z-index: 1; }
+.area-bug:focus-visible { outline: 2px solid var(--action); outline-offset: 0; }
+.area-bug [data-glow] { transition: transform .2s ease-out; }
+.area-bug:hover [data-glow] { transform: scale(1.7); }
 .area-caption { margin-top: 8px; color: var(--muted); font-size: 15px; }
 .pace-line { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; color: var(--progress); text-align: left; }
 .pace-line.behind { color: var(--warn); }
@@ -487,18 +491,18 @@
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: hidden;
 }
-.log-dialog::backdrop { background: var(--scrim); }
+.log-dialog::backdrop { background: var(--scrim); animation: scrim .2s ease-out; }
+@keyframes scrim { from { opacity: 0; } }
 .log-panel {
   position: absolute; display: flex; flex-direction: column; overflow: hidden;
   background: var(--raised); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg);
 }
-.as-panel .log-panel { animation: log-grow .2s var(--ease-out) both; }
+/* The web panel opens out of its button in LogPanel.tsx (Web Animations), so no CSS animation here. */
 .as-sheet .log-panel {
   left: 0; right: 0; bottom: 0; max-height: calc(100dvh - 24px);
   border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom);
   animation: log-rise .26s var(--ease-out) both;
 }
-@keyframes log-grow { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes log-rise { from { transform: translateY(100%); } to { transform: none; } }
 html.sheet-open { overflow: hidden; }
 
@@ -558,12 +562,12 @@ html.sheet-open { overflow: hidden; }
 .saved-line:empty { display: none; }
 .scene-area { position: relative; }
 .scene-area > :not(.area-pulse) { position: relative; }
-.area-pulse { position: absolute; inset: -10px -14px; border-radius: var(--radius-lg); background: var(--raised); pointer-events: none; animation: area-pulse 2.6s var(--ease-out) both; }
+.area-pulse { position: absolute; inset: -10px -14px; border-radius: var(--radius-lg); background: var(--raised); pointer-events: none; animation: area-pulse .85s cubic-bezier(.2,.8,.2,1) .16s both; }
+/* A soft green wash behind the area, matching the ring and grow in Scene.tsx (850ms from the reference). */
 @keyframes area-pulse {
-  0% { opacity: 0; box-shadow: 0 0 0 0 rgba(246, 217, 139, .45); }
-  15% { opacity: 1; }
-  55% { box-shadow: 0 0 0 12px rgba(246, 217, 139, 0); opacity: 1; }
-  100% { opacity: 0; box-shadow: 0 0 0 12px rgba(246, 217, 139, 0); }
+  0% { opacity: 0; background-color: rgba(147, 203, 165, 0); }
+  22% { opacity: 1; background-color: rgba(147, 203, 165, .3); }
+  100% { opacity: 0; background-color: rgba(147, 203, 165, 0); }
 }
 @media (prefers-reduced-motion: reduce) { .area-pulse { animation: none !important; } }  /* no glow: the area just stays marked */
 @media (max-width: 720px) {
@@ -606,7 +610,7 @@ html.sheet-open { overflow: hidden; }
 .next-card-title { margin: 0 0 4px; font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 24px; line-height: 1.25; }
 .next-card-text p { margin: 0; color: var(--muted); font-size: 15px; }
 .next-card-btn { flex: none; min-height: 48px; min-width: 132px; font-size: 17px; }
-.next-card.just-done { background: var(--selected); animation: task-done .75s var(--ease-out) both; }
+.next-card.just-done { background: var(--selected); }   /* the pulse itself is motion/motion.ts pulseTask */
 .next-card.just-done .next-card-btn { opacity: 1; box-shadow: 0 0 0 8px rgba(242, 193, 78, .25); }
 @media (max-width: 720px) {
   .next-card { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 16px; }
@@ -625,12 +629,11 @@ html.sheet-open { overflow: hidden; }
 .task-row-where { color: var(--muted); font-size: 15px; white-space: nowrap; }
 .task-mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); }
 .task-mark.done { background: var(--progress); border-color: var(--progress); }
-.task-row.just-done { background: var(--selected); animation: task-done .75s var(--ease-out) both; }
+.task-row.just-done { background: var(--selected); }
 .task-row-body { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0 20px 16px 58px; }
 .task-row-body p { margin: 0; color: var(--muted); font-size: 15px; flex: 1 1 240px; }
 .task-row .card { margin: 0 16px 16px; }
 .done-rows .task-row-title { font-weight: 400; color: var(--muted); }
-@keyframes task-done { 0% { box-shadow: 0 0 0 0 rgba(147, 203, 165, .45); } 100% { box-shadow: 0 0 0 14px rgba(147, 203, 165, 0); } }
 @media (max-width: 720px) {
   .task-row-where { display: none; }
   .task-row-head { padding: 10px 14px; gap: 12px; }
@@ -710,7 +713,6 @@ button.entry-row:hover, .entry.open > .entry-row { background: rgba(255, 255, 25
   .level-row-btn { width: 100%; }
   .level-row-facts > div { display: grid; gap: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .next-card.just-done, .task-row.just-done { animation: none !important; } }
 
 /* Send for validation: a returned entry that hasn't been changed yet starts unticked, with a hint. */
 .send-pick { display: grid; gap: 2px; }
@@ -903,3 +905,51 @@ button.entry-row:hover, .entry.open > .entry-row { background: rgba(255, 255, 25
 .res-filter { gap: 6px; }
 .res-filter .chip { font-size: 14px; padding: 8px 14px; }
 .res-form { gap: var(--space-3); border: 1px solid var(--progress); }
+
+/* ─── Motion and sound (SPEC §9, phase 7) ───────────────────────────────────── */
+/* Hours saved: the jar's lid lifts and a firefly flies in (1.4s, from the reference). Replays on every save,
+   because the jar is keyed by the save. */
+.jar-saved .jar-lid { transform-box: fill-box; transform-origin: center; animation: jar-lid 1.4s ease-in-out; }
+.jar-saved .jar-courier { animation: jar-courier 1.4s ease-in-out; }
+@keyframes jar-lid { 25%, 70% { transform: translate(20px, -22px) rotate(16deg); } }
+@keyframes jar-courier {
+  0% { opacity: 0; transform: translate(-190px, -260px); } 15% { opacity: 1; }
+  35% { transform: translate(-105px, -247px); } 65% { transform: translate(-4px, -96px); }
+  85% { opacity: 1; transform: translate(0, -16px); } 100% { opacity: 0; transform: translate(3px, 6px); }
+}
+[data-f] { will-change: transform; }
+
+/* Chimney smoke: three wisps rise, drift right and fade, one after another. */
+.smoke-wisp { transform-box: fill-box; transform-origin: 50% 100%; animation: smoke 4.2s linear infinite; }
+@keyframes smoke {
+  0% { opacity: 0; transform: translateY(8px) scale(.6, .5); }
+  15% { opacity: 1; }
+  55% { opacity: .85; transform: translate(3px, -12px) scale(1, .95) skewX(-5deg); }
+  100% { opacity: 0; transform: translate(9px, -30px) scale(1.3, 1.15) skewX(-12deg); }
+}
+
+/* The jars are pressable: invisible buttons over the web picture, and the jar itself on a phone. */
+.scene-jar-btn { position: absolute; top: 64%; width: 9%; min-width: 44px; height: 27%; transform: translateX(-50%); border: 0; border-radius: 24px; background: transparent; cursor: pointer; padding: 0; }
+.scene-jar-btn:focus-visible, .jar-btn:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.jar-btn { flex: none; display: block; margin-top: 4px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 12px; min-width: 44px; }
+.home-scene.phone .jar-btn .jar-icon { margin-top: 0; }
+
+/* Sound on and off, top right of the scene. */
+.scene-sound { position: absolute; top: 18px; right: 20px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(8, 35, 41, .62); color: var(--text); cursor: pointer; }
+.scene-sound:hover { background: rgba(8, 35, 41, .85); }
+.scene-sound:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.scene-sound[aria-pressed="false"] { color: var(--muted); }
+.home-scene.phone .scene-sound { top: 10px; right: 10px; }
+
+/* Icons changing: a short crossfade with a slight blur. Rows and details: open in place, under 300ms. */
+.icon-swap { display: inline-flex; animation: blurin .28s ease-out; }
+@keyframes blurin { from { opacity: 0; filter: blur(6px); } }
+.reveal { animation: reveal .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes reveal { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -40px 0); } }
+
+/* Reduced motion: nothing drifts, grows or flies. The end state and the message show at once. */
+@media (prefers-reduced-motion: reduce) {
+  .jar-saved .jar-lid, .jar-saved .jar-courier, .icon-swap, .reveal, .log-dialog::backdrop, .smoke-wisp { animation: none !important; }
+  .smoke-wisp.more { display: none; }   /* one still wisp, as drawn */
+  .area-bug [data-glow] { transition: none; }
+}
