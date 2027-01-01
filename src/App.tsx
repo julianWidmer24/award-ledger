@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AreaKey, Screen } from './data';
 import { isConfigured } from './lib/supabase';
-import { confirmLeave } from './lib/leaveGuard';
+import { leaveGuarded, whenLeaveOk } from './lib/leaveGuard';
+import { ConfirmHost } from './components/ConfirmDialog';
 import { StoreProvider, useStore } from './store';
 import { Frame, LoadingSkeleton } from './frame/Frame';
 import { AuthScreen } from './auth/AuthScreen';
@@ -14,7 +15,7 @@ import { isGoalArea } from './homeModel';
 import { Expedition } from './screens/Expedition';
 import { Friends } from './screens/Friends';
 import { RecordBook } from './screens/RecordBook';
-import { Settings } from './screens/Settings';
+import { Settings, isSettingsPart } from './screens/Settings';
 import { Resources } from './screens/Resources';
 import { FriendProfileScreen } from './screens/FriendProfile';
 import { ApprovePage } from './screens/Approve';
@@ -45,26 +46,27 @@ function useScreen(): [Route, (s: Screen, param?: string) => void, (s: Screen) =
     const onHash = () => {
       const next = routeFromHash();
       if (sameRoute(next, current.current)) return;  // our own go(), or no real change
-      if (!confirmLeave()) {
-        // Back/forward or an edited URL: stay put and put the address back.
-        const { screen, param } = current.current;
-        history.replaceState(history.state, '', '#' + hashFor(screen, param));
-        return;
-      }
-      show(next);
+      if (!leaveGuarded()) { show(next); return; }
+      // Back/forward or an edited URL with unsaved work: put the address back while asking,
+      // and move only if they agree to discard it.
+      const { screen, param } = current.current;
+      history.replaceState(history.state, '', '#' + hashFor(screen, param));
+      whenLeaveOk(() => { show(next); history.replaceState(history.state, '', '#' + hashFor(next.screen, next.param)); });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const go = useCallback((s: Screen, param?: string) => {
     const next = { screen: s, param };
-    if (!sameRoute(next, current.current) && !confirmLeave()) return;
-    // Home and the Log hours panel over it are one page: opening or closing the panel keeps the scroll.
-    const home = (x: Screen) => x === 'dash' || x === 'log';
-    const stay = home(s) && home(current.current.screen);
-    show(next);
-    window.location.hash = hashFor(s, param);
-    if (!stay) window.scrollTo({ top: 0 });
+    const move = () => {
+      // Home and the Log hours panel over it are one page: opening or closing the panel keeps the scroll.
+      const home = (x: Screen) => x === 'dash' || x === 'log';
+      const stay = home(s) && home(current.current.screen);
+      show(next);
+      window.location.hash = hashFor(s, param);
+      if (!stay) window.scrollTo({ top: 0 });
+    };
+    if (sameRoute(next, current.current)) move(); else whenLeaveOk(move);
   }, []);
   /** Moves without adding a history step: closing the Log hours panel, so Back doesn't reopen it. */
   const replace = useCallback((s: Screen) => {
@@ -98,6 +100,7 @@ export function App() {
         // Approval links work without an account and without loading anyone's data.
         : approveToken ? <ApprovePage token={approveToken} />
         : <StoreProvider><Shell /></StoreProvider>}
+      <ConfirmHost />
     </div>
   );
 }
@@ -134,7 +137,7 @@ function Shell() {
       {screen === 'friend' && <FriendProfileScreen go={go} friendId={param ?? ''} />}
       {screen === 'book' && <RecordBook go={go} />}
       {screen === 'resources' && <Resources go={go} />}
-      {screen === 'settings' && <Settings go={go} onReplayTour={() => setReplayTour(true)} />}
+      {screen === 'settings' && <Settings go={go} part={isSettingsPart(param) ? param : undefined} onReplayTour={() => setReplayTour(true)} />}
     </Frame>
   );
 }

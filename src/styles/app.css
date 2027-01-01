@@ -406,9 +406,8 @@
 .friend-chip span:last-child { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friend-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--color-divider); }
 .friend-row:last-child { border-bottom: 0; }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .feed-layout { grid-template-columns: minmax(0, 1fr); }
-  .feed-side { order: 2; }
 }
 
 /* Read by screen readers, not shown. */
@@ -448,7 +447,11 @@
 .area-bar { position: relative; height: 32px; margin: 6px 14px 0 0; }
 .area-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; border-radius: 4px; background: var(--line); }
 .area-bar-fill { position: absolute; left: 0; bottom: 0; height: 8px; border-radius: 4px; background: var(--progress); }
-.area-bug { position: absolute; bottom: 2px; margin-left: -18px; pointer-events: none; }
+/* The bar's firefly is a 44px button (pressed, it does a trick); the drawing sits at its bottom left as before. */
+.area-bug { position: absolute; bottom: -4px; margin-left: -22px; width: 44px; height: 44px; padding: 0 0 6px 4px; display: flex; align-items: flex-end; border: 0; border-radius: 50%; background: transparent; cursor: pointer; z-index: 1; }
+.area-bug:focus-visible { outline: 2px solid var(--action); outline-offset: 0; }
+.area-bug [data-glow] { transition: transform .2s ease-out; }
+.area-bug:hover [data-glow] { transform: scale(1.7); }
 .area-caption { margin-top: 8px; color: var(--muted); font-size: 15px; }
 .pace-line { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 2px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; color: var(--progress); text-align: left; }
 .pace-line.behind { color: var(--warn); }
@@ -488,18 +491,18 @@
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: hidden;
 }
-.log-dialog::backdrop { background: var(--scrim); }
+.log-dialog::backdrop { background: var(--scrim); animation: scrim .2s ease-out; }
+@keyframes scrim { from { opacity: 0; } }
 .log-panel {
   position: absolute; display: flex; flex-direction: column; overflow: hidden;
   background: var(--raised); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg);
 }
-.as-panel .log-panel { animation: log-grow .2s var(--ease-out) both; }
+/* The web panel opens out of its button in LogPanel.tsx (Web Animations), so no CSS animation here. */
 .as-sheet .log-panel {
   left: 0; right: 0; bottom: 0; max-height: calc(100dvh - 24px);
   border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom);
   animation: log-rise .26s var(--ease-out) both;
 }
-@keyframes log-grow { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes log-rise { from { transform: translateY(100%); } to { transform: none; } }
 html.sheet-open { overflow: hidden; }
 
@@ -523,7 +526,7 @@ html.sheet-open { overflow: hidden; }
 .log-opt-name { overflow-wrap: anywhere; }
 .log-opt-sub { font-size: 14px; font-weight: 400; color: var(--muted); }
 .log-opt.on .log-opt-sub { color: var(--text); }
-.log-more { justify-self: start; min-height: 36px; font-size: 15px; }
+.log-more { justify-self: start; min-height: 44px; font-size: 15px; }
 .log-inline { padding: 14px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); }
 .log-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .log-dialog .chip { background: rgba(255, 255, 255, .05); font-size: 15px; font-weight: 600; }
@@ -559,12 +562,12 @@ html.sheet-open { overflow: hidden; }
 .saved-line:empty { display: none; }
 .scene-area { position: relative; }
 .scene-area > :not(.area-pulse) { position: relative; }
-.area-pulse { position: absolute; inset: -10px -14px; border-radius: var(--radius-lg); background: var(--raised); pointer-events: none; animation: area-pulse 2.6s var(--ease-out) both; }
+.area-pulse { position: absolute; inset: -10px -14px; border-radius: var(--radius-lg); background: var(--raised); pointer-events: none; animation: area-pulse .85s cubic-bezier(.2,.8,.2,1) .16s both; }
+/* A soft green wash behind the area, matching the ring and grow in Scene.tsx (850ms from the reference). */
 @keyframes area-pulse {
-  0% { opacity: 0; box-shadow: 0 0 0 0 rgba(246, 217, 139, .45); }
-  15% { opacity: 1; }
-  55% { box-shadow: 0 0 0 12px rgba(246, 217, 139, 0); opacity: 1; }
-  100% { opacity: 0; box-shadow: 0 0 0 12px rgba(246, 217, 139, 0); }
+  0% { opacity: 0; background-color: rgba(147, 203, 165, 0); }
+  22% { opacity: 1; background-color: rgba(147, 203, 165, .3); }
+  100% { opacity: 0; background-color: rgba(147, 203, 165, 0); }
 }
 @media (prefers-reduced-motion: reduce) { .area-pulse { animation: none !important; } }  /* no glow: the area just stays marked */
 @media (max-width: 720px) {
@@ -597,7 +600,7 @@ html.sheet-open { overflow: hidden; }
 .week-section { display: grid; gap: 12px; }
 .week-section > h3 { margin: 0; font-family: var(--font-body); font-size: 16px; font-weight: 700; }
 .week-empty { margin: 0; color: var(--muted); }
-.week-more { justify-self: start; min-height: 36px; font-size: 15px; }
+.week-more { justify-self: start; min-height: 44px; font-size: 15px; }
 .next-card {
   display: flex; align-items: center; gap: 20px; padding: 22px 24px; border-radius: var(--radius-lg);
   background: var(--raised); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(3, 16, 20, .25);
@@ -607,7 +610,7 @@ html.sheet-open { overflow: hidden; }
 .next-card-title { margin: 0 0 4px; font-family: var(--font-heading); font-weight: var(--font-heading-weight); font-size: 24px; line-height: 1.25; }
 .next-card-text p { margin: 0; color: var(--muted); font-size: 15px; }
 .next-card-btn { flex: none; min-height: 48px; min-width: 132px; font-size: 17px; }
-.next-card.just-done { background: var(--selected); animation: task-done .75s var(--ease-out) both; }
+.next-card.just-done { background: var(--selected); }   /* the pulse itself is motion/motion.ts pulseTask */
 .next-card.just-done .next-card-btn { opacity: 1; box-shadow: 0 0 0 8px rgba(242, 193, 78, .25); }
 @media (max-width: 720px) {
   .next-card { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 16px; }
@@ -626,12 +629,11 @@ html.sheet-open { overflow: hidden; }
 .task-row-where { color: var(--muted); font-size: 15px; white-space: nowrap; }
 .task-mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); }
 .task-mark.done { background: var(--progress); border-color: var(--progress); }
-.task-row.just-done { background: var(--selected); animation: task-done .75s var(--ease-out) both; }
+.task-row.just-done { background: var(--selected); }
 .task-row-body { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0 20px 16px 58px; }
 .task-row-body p { margin: 0; color: var(--muted); font-size: 15px; flex: 1 1 240px; }
 .task-row .card { margin: 0 16px 16px; }
 .done-rows .task-row-title { font-weight: 400; color: var(--muted); }
-@keyframes task-done { 0% { box-shadow: 0 0 0 0 rgba(147, 203, 165, .45); } 100% { box-shadow: 0 0 0 14px rgba(147, 203, 165, 0); } }
 @media (max-width: 720px) {
   .task-row-where { display: none; }
   .task-row-head { padding: 10px 14px; gap: 12px; }
@@ -711,7 +713,6 @@ button.entry-row:hover, .entry.open > .entry-row { background: rgba(255, 255, 25
   .level-row-btn { width: 100%; }
   .level-row-facts > div { display: grid; gap: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .next-card.just-done, .task-row.just-done { animation: none !important; } }
 
 /* Send for validation: a returned entry that hasn't been changed yet starts unticked, with a hint. */
 .send-pick { display: grid; gap: 2px; }
@@ -784,4 +785,171 @@ button.entry-row:hover, .entry.open > .entry-row { background: rgba(255, 255, 25
   .approve { padding: var(--space-4) var(--space-4) var(--space-8); font-size: 17px; }
   .approve h1 { font-size: 27px; }
   .approve-submit .btn { flex: 1; }
+}
+
+/* ─── Other screens, part 1 (SPEC §8, phase 6a) ─────────────────────────────── */
+/* The in-page "are you sure?" dialog (components/ConfirmDialog). */
+.confirm-dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--raised); color: var(--text); padding: 0; width: min(440px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.confirm-dialog::backdrop { background: var(--scrim); }
+.confirm-box { padding: var(--space-6); display: grid; gap: var(--space-3); }
+.confirm-box h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+.confirm-box p { margin: 0; color: var(--muted); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.confirm-actions .btn { min-height: 44px; }
+.btn-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+.btn-warn:hover:not(:disabled) { background: #4d4237; }
+@media (max-width: 720px) {
+  .confirm-actions { flex-direction: column-reverse; }
+  .confirm-actions .btn { width: 100%; }
+}
+
+/* Goals: on a phone, the list first and one goal open at a time. */
+.goal-list { display: grid; gap: var(--space-2); }
+.goal-open { display: grid; gap: var(--space-3); min-width: 0; }
+.goal-form { padding: var(--space-6); gap: var(--space-4); }
+.goal-back { justify-self: start; min-height: 44px; }
+@media (max-width: 720px) { .goal-form { padding: var(--space-4); } }
+
+/* Expedition: Mark completed on the trip page, and itinerary days that stack on a phone. */
+.trip-ended { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; background: var(--raised); }
+.trip-ended-title { margin: 0 0 4px; font-size: 20px; }
+.itin-unit, .itin-label { display: none; }
+@media (max-width: 720px) {
+  .itin-wrap { overflow: visible; }
+  .itin-table thead { display: none; }
+  .itin-table, .itin-table tbody { display: block; }
+  .itin-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .itin-table tr:last-child { border-bottom: 0; }
+  .itin-table td { display: block; padding: 0; border: 0; }
+  .itin-day { font-weight: 600; }
+  .itin-day { grid-row: 1; grid-column: 1; }
+  .itin-miles { grid-row: 1; grid-column: 2; text-align: right; }
+  .itin-route, .itin-camp { grid-column: 1 / -1; }
+  .itin-unit, .itin-label { display: inline; }
+  .itin-row { grid-template-columns: minmax(0, 1fr) 80px 44px; }
+  .itin-row > :nth-child(2), .itin-row > :nth-child(4) { grid-column: 1 / -1; }
+  .itin-row > :nth-child(1) { grid-row: 1; grid-column: 1; }
+  .itin-row > :nth-child(3) { grid-row: 1; grid-column: 2; width: auto !important; }
+  .itin-remove { grid-row: 1; grid-column: 3; min-height: 44px; }
+  .itin-row { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+}
+
+/* Friends: Manage friends folds the code, list and sharing above the feed below the wide layout. */
+.side-title { margin: 0; font-family: var(--font-body); font-size: 16px; font-weight: 700; }
+.code-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.friend-code { font-family: var(--font-heading); font-size: 26px; letter-spacing: .08em; user-select: all; }
+.code-row .btn { min-height: 44px; }
+.manage-friends { display: grid; gap: var(--space-3); }
+.manage-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 56px; padding: 10px var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.manage-head > span { display: grid; gap: 2px; }
+.manage-title { font-weight: 700; }
+.manage-head:focus-visible { outline: 2px solid var(--progress); outline-offset: 2px; }
+
+/* A friend's profile: the same bars as Home. */
+.friend-areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.friend-area { gap: 4px; }
+.friend-area .area-nums, .friend-area .area-bar { margin-right: 0; }
+.kept-private { margin: 0; color: var(--muted); font-size: 15px; }
+@media (max-width: 720px) { .friend-areas { grid-template-columns: minmax(0, 1fr); } }
+.feed-side .answer-actions, .manage-friends ~ * .answer-actions { width: 100%; justify-content: flex-end; }
+.feed-side .answer-actions .btn { min-height: 44px; }
+
+/* ─── Other screens, part 2 (SPEC §8, phase 6b) ─────────────────────────────── */
+/* Record book: the eight sections, each open item with a button to where it's fixed. The paper (.pb-*) is not touched. */
+.book-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.book-section { padding: var(--space-3) var(--space-4); gap: 8px; }
+.book-n { font-family: var(--font-heading); color: var(--muted); }
+.book-title { margin: 0; font-family: var(--font-heading); font-size: 18px; font-weight: 400; line-height: 1.25; }
+.book-issues { list-style: none; margin: 0; padding: 0 0 0 calc(28px + var(--space-3)); display: grid; gap: 2px; }
+.book-issue { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); font-size: 15px; line-height: 1.4; padding: 2px 0; border-top: 1px solid var(--line); }
+.book-fix { flex: none; font-weight: 600; }
+.book-ready { background: var(--warn-bg); }
+.book-ready.done { background: #1E4F47; }
+.book-totals { display: grid; font-size: 15px; }
+.book-totals > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.book-totals > div:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  .book-issues { padding-left: 0; }
+  .book-issue { gap: var(--space-2); }
+  .book-fix { padding-inline: 8px; }
+}
+
+/* Settings in three parts. */
+.settings { max-width: 1040px; }
+.settings-nav { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.settings-nav .chip { font-size: 14px; padding: 8px 16px; }
+.settings-part { gap: var(--space-3); scroll-margin-top: var(--space-4); }
+.part-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.part-title { margin: 0; font-size: 24px; scroll-margin-top: var(--space-4); }
+.part-title:focus { outline: none; }
+.part-title:focus-visible { outline: 2px solid var(--progress); outline-offset: 4px; }
+.settings-group { display: grid; gap: 6px; }
+.settings-group-title { margin: var(--space-2) 0 0; font-family: var(--font-body); font-weight: 600; }
+.settings .form-grid > label { align-content: start; }
+.settings-edit { background: var(--bg); padding: var(--space-4); gap: var(--space-2); }
+.settings-row { cursor: default; flex-wrap: wrap; }
+.settings-row-name { font-size: 15px; font-weight: 600; }
+.settings-archived summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--muted); font-size: 14px; }
+.settings-line { display: grid; gap: 2px; }
+.settings-password { display: grid; gap: var(--space-3); max-width: 560px; }
+.settings-password .btn { justify-self: start; }
+.settings-account-actions { padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.settings .toggle-row { border-block: 1px solid var(--line); padding-block: var(--space-3); }
+@media (max-width: 720px) {
+  .settings-row > .row { width: 100%; justify-content: flex-end; }
+  .settings-account-actions .btn { flex: 1; }
+}
+
+/* Resources: look only. */
+.res-title { margin: 0; font-size: 22px; }
+.res-filter { gap: 6px; }
+.res-filter .chip { font-size: 14px; padding: 8px 14px; }
+.res-form { gap: var(--space-3); border: 1px solid var(--progress); }
+
+/* ─── Motion and sound (SPEC §9, phase 7) ───────────────────────────────────── */
+/* Hours saved: the jar's lid lifts and a firefly flies in (1.4s, from the reference). Replays on every save,
+   because the jar is keyed by the save. */
+.jar-saved .jar-lid { transform-box: fill-box; transform-origin: center; animation: jar-lid 1.4s ease-in-out; }
+.jar-saved .jar-courier { animation: jar-courier 1.4s ease-in-out; }
+@keyframes jar-lid { 25%, 70% { transform: translate(20px, -22px) rotate(16deg); } }
+@keyframes jar-courier {
+  0% { opacity: 0; transform: translate(-190px, -260px); } 15% { opacity: 1; }
+  35% { transform: translate(-105px, -247px); } 65% { transform: translate(-4px, -96px); }
+  85% { opacity: 1; transform: translate(0, -16px); } 100% { opacity: 0; transform: translate(3px, 6px); }
+}
+[data-f] { will-change: transform; }
+
+/* Chimney smoke: three wisps rise, drift right and fade, one after another. */
+.smoke-wisp { transform-box: fill-box; transform-origin: 50% 100%; animation: smoke 4.2s linear infinite; }
+@keyframes smoke {
+  0% { opacity: 0; transform: translateY(8px) scale(.6, .5); }
+  15% { opacity: 1; }
+  55% { opacity: .85; transform: translate(3px, -12px) scale(1, .95) skewX(-5deg); }
+  100% { opacity: 0; transform: translate(9px, -30px) scale(1.3, 1.15) skewX(-12deg); }
+}
+
+/* The jars are pressable: invisible buttons over the web picture, and the jar itself on a phone. */
+.scene-jar-btn { position: absolute; top: 64%; width: 9%; min-width: 44px; height: 27%; transform: translateX(-50%); border: 0; border-radius: 24px; background: transparent; cursor: pointer; padding: 0; }
+.scene-jar-btn:focus-visible, .jar-btn:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.jar-btn { flex: none; display: block; margin-top: 4px; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 12px; min-width: 44px; }
+.home-scene.phone .jar-btn .jar-icon { margin-top: 0; }
+
+/* Sound on and off, top right of the scene. */
+.scene-sound { position: absolute; top: 18px; right: 20px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(8, 35, 41, .62); color: var(--text); cursor: pointer; }
+.scene-sound:hover { background: rgba(8, 35, 41, .85); }
+.scene-sound:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.scene-sound[aria-pressed="false"] { color: var(--muted); }
+.home-scene.phone .scene-sound { top: 10px; right: 10px; }
+
+/* Icons changing: a short crossfade with a slight blur. Rows and details: open in place, under 300ms. */
+.icon-swap { display: inline-flex; animation: blurin .28s ease-out; }
+@keyframes blurin { from { opacity: 0; filter: blur(6px); } }
+.reveal { animation: reveal .28s cubic-bezier(.2,.8,.2,1); }
+@keyframes reveal { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -40px 0); } }
+
+/* Reduced motion: nothing drifts, grows or flies. The end state and the message show at once. */
+@media (prefers-reduced-motion: reduce) {
+  .jar-saved .jar-lid, .jar-saved .jar-courier, .icon-swap, .reveal, .log-dialog::backdrop, .smoke-wisp { animation: none !important; }
+  .smoke-wisp.more { display: none; }   /* one still wisp, as drawn */
+  .area-bug [data-glow] { transition: none; }
 }

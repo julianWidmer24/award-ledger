@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import type { ScreenProps } from '../App';
 import { levelById } from '../data';
 import { expeditionCredit, expeditionEnded, expeditionMeets, expeditionNights, ladder, timeline } from '../derive';
-import { fmtISO, parseISODate, startOfToday } from '../lib/dates';
+import { fmtISO, parseISODate, startOfToday, toISODate } from '../lib/dates';
 import { useSnapshot, useStore } from '../store';
 import { Avatar, CheckIcon, Field, Notice, useAsync } from '../components/ui';
+import { askConfirm } from '../components/ConfirmDialog';
 import type { Expedition as Exp, ExpeditionMember, ItineraryDay } from '../types';
 
 type Draft = Omit<Exp, 'id' | 'user_id' | 'created_at' | 'reflection'> & { id?: string };
@@ -29,9 +30,8 @@ export function Expedition({ go }: ScreenProps) {
     <section className="screen" aria-label="Expedition planner">
       <div className="head">
         <div>
-          <h6 className="eyebrow">Expedition planner</h6>
           <h1 style={{ margin: 0 }}>{selected && !editing ? selected.name : editing?.id ? 'Edit expedition' : editing ? 'Plan an expedition' : 'Expeditions'}</h1>
-          <p className="text-muted lede">{selected && !editing ? selected.location || 'Location not set' : `${target.short} requires ${target.expText}, consecutive, in an unfamiliar environment. Plan it alone or with friends — a shared trip counts for everyone on it.`}</p>
+          <p className="text-muted lede">{selected && !editing ? selected.location || 'Location not set' : `${target.short} requires ${target.expText}, consecutive, in an unfamiliar environment. Plan it alone or with friends. A shared trip counts for everyone on it.`}</p>
         </div>
         <div className="row">
           {selected && !editing && <StatusTags x={selected} targetShort={target.short} meets={expeditionMeets(target, { nights: expeditionNights(selected), days: expeditionNights(selected) + 1 })} />}
@@ -91,7 +91,7 @@ export function Expedition({ go }: ScreenProps) {
                 <p className="card-body plain">{fmtISO(credit.best.start_date)} – {fmtISO(credit.best.end_date)} · {credit.days} days · {credit.nights} consecutive overnights</p>
                 <div className="card-meta">{credit.best.validator_name ? <><span className="tag tag-accent-2">Validator on file</span><span>{credit.best.validator_name}</span></> : <span className="tag tag-accent">No validator yet</span>}</div>
               </>
-            ) : <p className="card-body plain">Nothing completed yet. When a planned trip is done, edit it and mark it completed.</p>}
+            ) : <p className="card-body plain">Nothing completed yet. Once a trip has ended, press Mark completed on its page.</p>}
           </div>
         </div>
       </div>
@@ -125,11 +125,32 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
   const invitable = social.friends.filter(f => !members.some(m => m.user_id === f.id));
 
   const loadMembers = () => api.expeditionMembers(x.id).then(setMembers).catch(() => setMembers([]));
+  // Once the last day has come, the trip page offers Mark completed (SPEC §8), instead of hiding it in Edit plan.
+  const canComplete = x.status === 'planned' && expeditionEnded(x.end_date);
+  // Only the status changes; send just that (with the fields saveExpedition requires).
+  const markCompleted = () => void act.run(() => api.saveExpedition({ id: x.id, name: x.name, start_date: x.start_date, end_date: x.end_date, status: 'completed' }));
+  const leave = () => void askConfirm({
+    title: `Leave “${x.name}”?`, body: 'It will stop counting toward your expedition. The planner can invite you again.',
+    confirm: 'Leave expedition', cancel: 'Stay on the trip', danger: true,
+  }).then(ok => { if (ok) void act.run(async () => { await api.leaveExpedition(x.id); onLeft(); }); });
+  const remove = (m: ExpeditionMember) => void askConfirm({
+    title: `Remove ${m.display_name} from this expedition?`, body: 'It will stop counting toward their expedition. You can invite them again.',
+    confirm: 'Remove from trip', danger: true,
+  }).then(ok => { if (ok) void act.run(async () => { await api.removeExpeditionMember(x.id, m.user_id); await loadMembers(); }); });
   useEffect(() => { void loadMembers(); /* eslint-disable-line */ }, [x.id, s.memberships.length]);
   useEffect(() => setReflection(mine?.reflection ?? ''), [mine?.reflection]);
 
   return (
     <>
+      {canComplete && (
+        <div className="card pad trip-ended">
+          <div>
+            <h2 className="trip-ended-title">{x.end_date === toISODate(startOfToday()) ? 'Today is the last day of this trip' : `This trip ended on ${fmtISO(x.end_date)}`}</h2>
+            <p className="card-body plain">Mark it completed so it counts toward your expedition. Everyone on the trip sees it as completed.</p>
+          </div>
+          <button type="button" className="btn btn-primary" disabled={act.busy} onClick={markCompleted}>{act.busy ? 'Saving…' : 'Mark completed'}</button>
+        </div>
+      )}
       <div className="card pad" style={{ gap: 'var(--space-3)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><div className="card-kicker">Dates</div><button className="btn btn-ghost" onClick={onEdit} style={{ fontFamily: 'var(--font-body)', fontSize: 13, padding: '4px 10px' }}>Edit plan</button></div>
         <div className="dates-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 130px', gap: 'var(--space-6)', alignItems: 'end' }}>
@@ -143,7 +164,7 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
       <div className="card pad" style={{ gap: 'var(--space-3)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div className="card-kicker">Going together · {accepted.length || 1}</div>
-          {!isOwner && mine && <button className="link-btn small" disabled={act.busy} onClick={() => { if (confirm(`Leave “${x.name}”? It will stop counting toward your expedition.`)) void act.run(async () => { await api.leaveExpedition(x.id); onLeft(); }); }}>Leave this expedition</button>}
+          {!isOwner && mine && <button className="link-btn small" disabled={act.busy} onClick={leave}>Leave this expedition</button>}
         </div>
         <div style={{ display: 'grid', gap: 8 }}>
           {members.map(m => (
@@ -154,7 +175,7 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
                 <span className="small muted"> · {m.role === 'owner' ? 'planner' : m.status === 'invited' ? 'invited, not yet joined' : 'member'}</span>
               </div>
               {m.user_id !== me && m.user_id !== x.user_id && <button className="link-btn small" onClick={() => go('friend', m.user_id)}>Profile</button>}
-              {isOwner && m.user_id !== me && <button className="link-btn small" disabled={act.busy} onClick={() => { if (confirm(`Remove ${m.display_name} from this expedition?`)) void act.run(async () => { await api.removeExpeditionMember(x.id, m.user_id); await loadMembers(); }); }}>Remove</button>}
+              {isOwner && m.user_id !== me && <button className="link-btn small" disabled={act.busy} onClick={() => remove(m)}>Remove</button>}
             </div>
           ))}
         </div>
@@ -178,10 +199,18 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
       {x.itinerary.length > 0 && (
         <div className="card pad" style={{ gap: 'var(--space-3)' }}>
           <div className="card-kicker">Itinerary</div>
-          <div className="table-wrap">
-            <table className="table">
+          {/* A table on wide screens; each day stacks into its own block on a phone (SPEC §8). */}
+          <div className="table-wrap itin-wrap">
+            <table className="table itin-table">
               <thead><tr><th>Day</th><th>Route</th><th style={{ textAlign: 'right' }}>Miles</th><th>Camp</th></tr></thead>
-              <tbody>{x.itinerary.map((d, i) => <tr key={i}><td className="nowrap num">{d.day}</td><td>{d.route}</td><td className="num" style={{ textAlign: 'right' }}>{d.miles}</td><td className="text-muted">{d.camp || '—'}</td></tr>)}</tbody>
+              <tbody>{x.itinerary.map((d, i) => (
+                <tr key={i}>
+                  <td className="nowrap num itin-day">{d.day}</td>
+                  <td className="itin-route">{d.route}</td>
+                  <td className="num itin-miles" style={{ textAlign: 'right' }}>{d.miles ? <>{d.miles}<span className="itin-unit"> mi</span></> : '—'}</td>
+                  <td className="text-muted itin-camp"><span className="itin-label">Camp: </span>{d.camp || '—'}</td>
+                </tr>
+              ))}</tbody>
             </table>
           </div>
         </div>
@@ -200,7 +229,7 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
           <>
             <textarea className="input" rows={4} value={reflection} onChange={e => setReflection(e.target.value)} placeholder="What you planned, what happened, and what you would change." style={{ borderRadius: 'var(--radius-md)' }} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span className="small muted">Personal — the others on the trip write theirs.</span>
+              <span className="small muted">Just yours. The others on the trip write their own.</span>
               <button type="submit" className="btn btn-secondary" disabled={act.busy || reflection === (mine?.reflection ?? '')}>{act.busy ? 'Saving…' : 'Save reflection'}</button>
             </div>
           </>
@@ -211,7 +240,7 @@ function ExpeditionView({ x, me, onEdit, onLeft, go }: { x: Exp; me: string; onE
         <div className="card-kicker">Trip leader / validator</div>
         {x.validator_name ? (
           <div style={{ display: 'grid', gap: 4, fontSize: 14 }}><strong>{x.validator_name}</strong><span className="muted">{x.validator_title || 'Title not set'}</span><span className="muted">{x.validator_contact || 'Contact not set'}</span></div>
-        ) : <p className="card-body plain">The trip leader — an adult who isn't a relative — signs off on the expedition for everyone. Add their details under Edit plan.</p>}
+        ) : <p className="card-body plain">The trip leader, an adult who isn't a relative, signs off on the expedition for everyone. Add their details under Edit plan.</p>}
       </div>
     </>
   );
@@ -235,7 +264,7 @@ function ExpeditionForm({ draft, isOwner, onSave, onCancel, onDelete }: { draft:
 
   return (
     <form className="card pad" style={{ gap: 'var(--space-4)' }} onSubmit={e => { e.preventDefault(); if (!problems.length) void run(() => onSave({ ...d, name: d.name.trim() })); }}>
-      {d.id && !isOwner && <Notice kind="info">This is a shared plan — your changes are visible to everyone on the trip.</Notice>}
+      {d.id && !isOwner && <Notice kind="info">This is a shared plan. Everyone on the trip sees your changes.</Notice>}
       <div className="form-grid">
         <Field label="Name"><input className="input" value={d.name} onChange={e => set({ name: e.target.value })} placeholder="Rae Lakes Loop" required /></Field>
         <Field label="Location"><input className="input" value={d.location ?? ''} onChange={e => set({ location: e.target.value })} placeholder="Kings Canyon National Park · Sierra Nevada" /></Field>
@@ -261,12 +290,12 @@ function ExpeditionForm({ draft, isOwner, onSave, onCancel, onDelete }: { draft:
             <input className="input" value={row.route} onChange={e => setDay(i, { route: e.target.value })} placeholder="Road's End → Mist Falls → Paradise Valley" aria-label="Route" />
             <input className="input" value={row.miles} onChange={e => setDay(i, { miles: e.target.value })} placeholder="mi" aria-label="Miles" style={{ width: 70 }} />
             <input className="input" value={row.camp} onChange={e => setDay(i, { camp: e.target.value })} placeholder="Camp" aria-label="Camp" />
-            <button type="button" className="link-btn small" onClick={() => set({ itinerary: d.itinerary.filter((_, j) => j !== i) })} aria-label="Remove day">✕</button>
+            <button type="button" className="link-btn small itin-remove" onClick={() => set({ itinerary: d.itinerary.filter((_, j) => j !== i) })} aria-label={`Remove ${row.day || `day ${i + 1}`}`}>✕</button>
           </div>
         ))}
       </div>
       <div style={{ display: 'grid', gap: 8 }}>
-        <span className="label-sm">Trip leader / validator <span className="muted">— adult, not a relative</span></span>
+        <span className="label-sm">Trip leader / validator <span className="muted">(an adult, not a relative)</span></span>
         <div className="form-grid">
           <input className="input" value={d.validator_name ?? ''} onChange={e => set({ validator_name: e.target.value })} placeholder="Full name" aria-label="Validator name" />
           <input className="input" value={d.validator_title ?? ''} onChange={e => set({ validator_title: e.target.value })} placeholder="Title · organization" aria-label="Validator title" />
@@ -275,7 +304,7 @@ function ExpeditionForm({ draft, isOwner, onSave, onCancel, onDelete }: { draft:
       </div>
       {error && <Notice kind="block">{error}</Notice>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <span>{onDelete && isOwner && <button type="button" className="link-btn small" disabled={busy} onClick={() => { if (confirm('Delete this expedition for everyone on it?')) void run(onDelete); }}>Delete expedition</button>}</span>
+        <span>{onDelete && isOwner && <button type="button" className="link-btn small" disabled={busy} onClick={() => void askConfirm({ title: 'Delete this expedition?', body: 'It is deleted for everyone on it, with its itinerary and reflections. This can’t be undone.', confirm: 'Delete expedition', danger: true }).then(ok => { if (ok) void run(onDelete); })}>Delete expedition</button>}</span>
         <span style={{ display: 'flex', gap: 8 }}>
           {onCancel && <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>Cancel</button>}
           <button type="submit" className="btn btn-primary" disabled={busy || problems.length > 0} title={problems[0]}>{busy ? 'Saving…' : 'Save expedition'}</button>

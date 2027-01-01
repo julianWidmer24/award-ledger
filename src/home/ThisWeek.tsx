@@ -1,6 +1,6 @@
 // The This week tab (SPEC §6): requests to answer, one next step, what comes after,
 // who you are waiting on, your timeline, and what you finished since opening the page.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AreaKey, GoalArea, Level, Screen } from '../data';
 import { activityById, tasks, type DerivedTask, type Snapshot, type Timeline } from '../derive';
 import { planTasks, taskAction, taskWhere, timelineRows, waitingRows, type TaskAction } from '../homeModel';
@@ -10,8 +10,10 @@ import { ActivityForm, Avatar, CheckIcon, Notice, cleanDraft, draftFrom, useAsyn
 import { ResultNotices, SendPanel } from '../components/Approvals';
 import { GettingStarted } from '../components/GettingStarted';
 import { useTaskDone } from './useTaskDone';
+import { pulseTask } from '../motion/motion';
 import { timeAgo } from '../lib/dates';
 import { errorMessage } from '../lib/supabase';
+import { askConfirm } from '../components/ConfirmDialog';
 
 const SHOWN_AFTER = 3;
 
@@ -24,14 +26,33 @@ export interface ThisWeekProps {
   onFixReturned: () => void;
 }
 
+/**
+ * The plan, with the task whose panel is open held where it was pressed. A partial send can change which
+ * task comes next; moving the row would remount its panel and lose "Emailed…" or "Not sent…".
+ */
+function planInPlace(todo: DerivedTask[], panel: { task: DerivedTask; wasNext: boolean; index: number } | null) {
+  const plan = planTasks(todo);
+  const held = panel && [plan.next, ...plan.after].find(x => x?.id === panel.task.id);
+  if (!held || (plan.next === held) === panel.wasNext) return plan;
+  const rest = planTasks(todo.filter(x => x !== held));
+  if (panel.wasNext) return { ...rest, next: held, after: rest.next ? [rest.next, ...rest.after] : rest.after };
+  return rest.next ? { ...rest, after: [...rest.after.slice(0, panel.index), held, ...rest.after.slice(panel.index)] } : plan;
+}
+
 export function ThisWeek({ s, target, t, go, onFixReturned }: ThisWeekProps) {
   const { api, social } = useStore();
   const todo = tasks(s, target, t);
-  const plan = planTasks(todo);
   const { done, celebrating, act, stop } = useTaskDone(todo);
+  // The moment a task is finished: its mark pops, its button pops and its row flashes green (760ms).
+  useEffect(() => {
+    if (!celebrating) return;
+    const id = celebrating.task.id;
+    requestAnimationFrame(() => pulseTask([...document.querySelectorAll<HTMLElement>('[data-task]')].find(el => el.dataset.task === id) ?? null));
+  }, [celebrating?.task.id]);  // eslint-disable-line react-hooks/exhaustive-deps
   // Which task has its panel open in place: the send panel, or an activity's validator form.
   // Where the task sat when pressed, so its row can stay put (with the panel's results) after it is done.
   const [panel, setPanel] = useState<{ task: DerivedTask; action: TaskAction; wasNext: boolean; index: number } | null>(null);
+  const plan = planInPlace(todo, panel);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -98,15 +119,15 @@ export function ThisWeek({ s, target, t, go, onFixReturned }: ThisWeekProps) {
               const a = taskAction(task);
               const open = openRow === task.id;
               return (
-                <li key={task.id} className={`task-row${isDone(task) ? ' just-done' : ''}`}>
+                <li key={task.id} data-task={task.id} className={`task-row${isDone(task) ? ' just-done' : ''}`}>
                   <button type="button" className="task-row-head" aria-expanded={open} onClick={() => setOpenRow(open ? null : task.id)}>
-                    <span className={`task-mark${isDone(task) ? ' done' : ''}`} aria-hidden="true">{isDone(task) && <CheckIcon size={14} stroke="var(--bg)" />}</span>
+                    <span data-dot="" className={`task-mark${isDone(task) ? ' done' : ''}`} aria-hidden="true">{isDone(task) && <CheckIcon size={14} stroke="var(--bg)" />}</span>
                     <span className="task-row-title">{task.title}{isDone(task) && <span className="sr-only"> (done)</span>}</span>
                     <span className="task-row-where">{taskWhere(a)}</span>
                     <Chevron open={open} />
                   </button>
                   {open && !isDone(task) && (
-                    <div className="task-row-body">
+                    <div className="task-row-body reveal">
                       <p>{task.sub}</p>
                       {a && <button type="button" className="btn btn-secondary" onClick={() => press(task)}>{a.label}</button>}
                     </div>
@@ -159,14 +180,14 @@ function Chevron({ open }: { open: boolean }) {
 function NextCard({ task, done, onPress }: { task: DerivedTask; done: boolean; onPress: () => void }) {
   const a = taskAction(task);
   return (
-    <div className={`next-card${done ? ' just-done' : ''}`}>
+    <div data-task={task.id} className={`next-card${done ? ' just-done' : ''}`}>
       <div className="next-card-text">
         <h3 className="next-card-title">{task.title}</h3>
         <p>{task.sub}</p>
       </div>
       {a && (
-        <button type="button" className="btn btn-primary next-card-btn" onClick={onPress} disabled={done} aria-label={done ? `${task.title}: done` : undefined}>
-          {done ? <CheckIcon size={22} stroke="var(--on-action)" /> : a.label}
+        <button type="button" data-cta="" className="btn btn-primary next-card-btn" onClick={onPress} disabled={done} aria-label={done ? `${task.title}: done` : undefined}>
+          {done ? <span key="done" className="icon-swap"><CheckIcon size={22} stroke="var(--on-action)" /></span> : <span key="todo" className="icon-swap">{a.label}</span>}
         </button>
       )}
     </div>
@@ -232,7 +253,7 @@ function Waiting({ s, signing, go }: { s: Snapshot; signing: DerivedTask[]; go: 
             <span className="answer-actions">
               <button className="btn btn-ghost" disabled={busy} onClick={() => void run(async () => setResult(await api.resendApproval(r.request.id)))}>Resend</button>
               <button className="btn btn-ghost" disabled={busy}
-                onClick={() => { if (confirm('Cancel this request? The link stops working and what was in it unlocks, so you can change it and send it again.')) void run(async () => { setResult(null); await api.cancelApproval(r.request.id); }); }}>
+                onClick={() => void askConfirm({ title: 'Cancel this request?', body: 'The link in the email stops working, and what was in it unlocks so you can change it and send it again.', confirm: 'Cancel request', cancel: 'Keep it', danger: true }).then(ok => { if (ok) void run(async () => { setResult(null); await api.cancelApproval(r.request.id); }); })}>
                 Cancel request
               </button>
             </span>
