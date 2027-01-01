@@ -26,10 +26,22 @@ export interface ThisWeekProps {
   onFixReturned: () => void;
 }
 
+/**
+ * The plan, with the task whose panel is open held where it was pressed. A partial send can change which
+ * task comes next; moving the row would remount its panel and lose "Emailed…" or "Not sent…".
+ */
+function planInPlace(todo: DerivedTask[], panel: { task: DerivedTask; wasNext: boolean; index: number } | null) {
+  const plan = planTasks(todo);
+  const held = panel && [plan.next, ...plan.after].find(x => x?.id === panel.task.id);
+  if (!held || (plan.next === held) === panel.wasNext) return plan;
+  const rest = planTasks(todo.filter(x => x !== held));
+  if (panel.wasNext) return { ...rest, next: held, after: rest.next ? [rest.next, ...rest.after] : rest.after };
+  return rest.next ? { ...rest, after: [...rest.after.slice(0, panel.index), held, ...rest.after.slice(panel.index)] } : plan;
+}
+
 export function ThisWeek({ s, target, t, go, onFixReturned }: ThisWeekProps) {
   const { api, social } = useStore();
   const todo = tasks(s, target, t);
-  const plan = planTasks(todo);
   const { done, celebrating, act, stop } = useTaskDone(todo);
   // The moment a task is finished: its mark pops, its button pops and its row flashes green (760ms).
   useEffect(() => {
@@ -40,6 +52,7 @@ export function ThisWeek({ s, target, t, go, onFixReturned }: ThisWeekProps) {
   // Which task has its panel open in place: the send panel, or an activity's validator form.
   // Where the task sat when pressed, so its row can stay put (with the panel's results) after it is done.
   const [panel, setPanel] = useState<{ task: DerivedTask; action: TaskAction; wasNext: boolean; index: number } | null>(null);
+  const plan = planInPlace(todo, panel);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
 
