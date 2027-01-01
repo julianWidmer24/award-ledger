@@ -138,7 +138,9 @@ export function LogPanel({ area, onClose, onSaved }: LogPanelProps) {
       const left = r ? Math.min(Math.max(16, r.left), vw - w - 16) : (vw - w) / 2;
       const top = r ? Math.min(Math.max(16, r.top), Math.max(16, vh - 600)) : Math.max(16, vh * 0.08);
       const origin = r ? `${r.left + r.width / 2 - left}px ${r.top + r.height / 2 - top}px` : '50% 0';
-      setPlace({ left, top, width: w, maxHeight: vh - top - 16, transformOrigin: origin });
+      // Height follows the window, so Save and Cancel stay in view if it gets shorter while the panel is open.
+      const y = `min(${top}px, max(16px, 100dvh - 600px))`;
+      setPlace({ left, top: y, width: w, maxHeight: `calc(100dvh - ${y} - 16px)`, transformOrigin: origin });
     }
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
     title.current?.focus();

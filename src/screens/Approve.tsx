@@ -120,7 +120,7 @@ export function ApprovePage({ token }: { token: string }) {
         <p>
           {isGoal
             ? `${view.participant} named you as their advisor. Read version ${items[0]?.snapshot.version ?? 1} of the goal below, then sign it or return it with a note.`
-            : `${view.participant} named you as the validator for these activities (${Math.round(total * 100) / 100} hours in all). Approve each session you supervised, or return it with a note saying what needs fixing.`}
+            : `${view.participant} named you as the validator for these activities (${Math.round(total * 100) / 100} ${total === 1 ? 'hour' : 'hours'} in all). Approve each session you supervised, or return it with a note saying what needs fixing.`}
         </p>
         <p className="approve-note">Opening this page doesn't approve anything. Your answer is sent only when you press the button at the bottom.
         </p>

@@ -81,6 +81,27 @@ describe('Home: log, send, fix, resend and cancel without leaving it', () => {
     await new Promise(r => setTimeout(r, 900));
     expect(screen.queryByRole('heading', { name: 'Done' })).toBeNull();
   });
+  it('keeps what was emailed, and what was not, on screen when a partial send changes the next step', async () => {
+    render(<Home />);
+    fireEvent.click(screen.getByRole('button', { name: 'Log hours' }));
+    const panel = within(screen.getByRole('dialog', { hidden: true }));
+    fireEvent.click(panel.getByRole('button', { name: '2 h' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Save 2 h' }));
+    await screen.findByText(/Saved 2 h to Animal shelter dog walking/);
+    // Three to send makes it the next step. The returned one stays behind, so afterwards "Fix entry" is more urgent.
+    const send = h.api.sendEntries.getMockImplementation()!;
+    h.api.sendEntries.mockImplementation(async (ids: string[]) => ({ ...await send(ids), failed: [{ approver_email: 'sam@example.org', error: 'Refused.' }] }));
+    const card = () => screen.getByRole('heading', { name: 'Next step' }).parentElement!;
+    expect(within(card()).getByText('Send 3 entries for validation')).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'Send shifts' }));
+    fireEvent.click(screen.getByRole('button', { name: /Email validator \(2 entries\)/ }));
+    await screen.findByText(/Emailed priya@example.org \(2 items\)/);
+    expect(screen.getByText(/Not sent to sam@example.org/)).toBeTruthy();
+    expect(screen.getByText(/returned by a validator/)).toBeTruthy();   // still listed, below
+    // Done closes the panel, and the returned entry becomes the next step.
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(within(card()).getByText(/returned by a validator/)).toBeTruthy();
+  });
   it('walks the whole loop', async () => {
     render(<Home />);
 

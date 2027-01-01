@@ -526,7 +526,7 @@ html.sheet-open { overflow: hidden; }
 .log-opt-name { overflow-wrap: anywhere; }
 .log-opt-sub { font-size: 14px; font-weight: 400; color: var(--muted); }
 .log-opt.on .log-opt-sub { color: var(--text); }
-.log-more { justify-self: start; min-height: 36px; font-size: 15px; }
+.log-more { justify-self: start; min-height: 44px; font-size: 15px; }
 .log-inline { padding: 14px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); }
 .log-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .log-dialog .chip { background: rgba(255, 255, 255, .05); font-size: 15px; font-weight: 600; }
@@ -600,7 +600,7 @@ html.sheet-open { overflow: hidden; }
 .week-section { display: grid; gap: 12px; }
 .week-section > h3 { margin: 0; font-family: var(--font-body); font-size: 16px; font-weight: 700; }
 .week-empty { margin: 0; color: var(--muted); }
-.week-more { justify-self: start; min-height: 36px; font-size: 15px; }
+.week-more { justify-self: start; min-height: 44px; font-size: 15px; }
 .next-card {
   display: flex; align-items: center; gap: 20px; padding: 22px 24px; border-radius: var(--radius-lg);
   background: var(--raised); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(3, 16, 20, .25);
